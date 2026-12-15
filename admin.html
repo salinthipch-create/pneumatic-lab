@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>หลังบ้าน – จัดการอุปกรณ์นิวเมติกส์</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/admin.css">
+</head>
+<body class="admin">
+<header>
+  <h1><a href="index.html">หลังบ้าน</a><small>เพิ่ม แก้ไข และลบอุปกรณ์ในหน้าความรู้และหน้าวาดวงจร</small></h1>
+  <div class="tools">
+    <button id="bPreview" class="pri">ดูตัวอย่างบนเว็บ</button>
+    <button id="bDownload">ดาวน์โหลด devices.json</button>
+    <button id="bCopyJson">คัดลอก JSON</button>
+    <label class="filebtn">นำเข้า JSON<input id="fImport" type="file" accept=".json,application/json" hidden></label>
+    <button id="bGithub">บันทึกขึ้น GitHub</button>
+    <button id="bReset" class="ghost">ทิ้งร่าง โหลดข้อมูลจริง</button>
+  </div>
+</header>
+<div id="status" role="status"></div>
+<main class="adm">
+  <aside class="list">
+    <button id="bAdd" class="pri wide">+ เพิ่มอุปกรณ์ใหม่</button>
+    <ol id="devList"></ol>
+  </aside>
+  <section id="editor"></section>
+</main>
+
+<dialog id="ghDlg">
+  <form method="dialog" id="ghForm">
+    <h2>บันทึก devices.json ขึ้น GitHub</h2>
+    <p class="note">ระบบจะ commit ไฟล์ข้อมูลเข้า repository โดยตรงผ่าน GitHub API ใช้ Personal Access Token ของคุณ (สิทธิ์ Contents: Read and write ของ repo นี้) Token เก็บไว้ในแท็บนี้เท่านั้น ปิดแท็บแล้วหายไป</p>
+    <label>เจ้าของ (username หรือ organization)<input id="ghOwner" required autocomplete="off"></label>
+    <label>ชื่อ repository<input id="ghRepo" required autocomplete="off"></label>
+    <label>branch<input id="ghBranch" value="main" required></label>
+    <label>ไฟล์<input id="ghPath" value="data/devices.json" required></label>
+    <label>Personal Access Token<input id="ghToken" type="password" required autocomplete="off"></label>
+    <label>ข้อความ commit<input id="ghMsg" value="อัปเดตข้อมูลอุปกรณ์จากหน้าหลังบ้าน"></label>
+    <p id="ghOut" class="note"></p>
+    <div class="row"><button value="cancel" formnovalidate>ยกเลิก</button><button id="ghGo" class="pri" value="go">บันทึก</button></div>
+  </form>
+</dialog>
+<script src="assets/js/admin.js"></script>
+</body>
+</html>

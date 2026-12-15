@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้องปฏิบัติการวงจรนิวเมติกส์</title>
+<meta name="description" content="เรียนรู้อุปกรณ์นิวเมติกส์ ดูสัญลักษณ์คู่กับอุปกรณ์จริง และต่อวงจรนิวเมติกส์ให้ทำงานจริงบนเว็บ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-view="home">
+<div id="draftBar" hidden>กำลังแสดง <b>ข้อมูลร่าง</b> จากหน้าหลังบ้าน (เห็นเฉพาะในเบราว์เซอร์นี้) <button id="bExitDraft">กลับไปใช้ข้อมูลจริง</button></div>
+<div id="loadErr" hidden></div>
+<header>
+  <h1><a href="#home">ห้องปฏิบัติการวงจรนิวเมติกส์</a><small>เรียนรู้อุปกรณ์ แล้วลองต่อวงจรให้ทำงานจริง</small></h1>
+  <nav class="nav" aria-label="เมนูหลัก"><a href="#home" data-v="home">หน้าแรก</a><a href="#learn" data-v="learn">ความรู้อุปกรณ์</a><a href="#lab" data-v="lab">วาดวงจร</a><a href="admin.html" class="adm">หลังบ้าน</a></nav>
+  <div class="seg labonly" role="group" aria-label="รูปแบบการแสดงผล">
+    <button id="mSym" aria-pressed="true">สัญลักษณ์</button>
+    <button id="mReal" aria-pressed="false">อุปกรณ์จริง</button>
+  </div>
+  <div class="tools labonly">
+    <select id="ex" aria-label="วงจรตัวอย่าง">
+      <option value="">วงจรตัวอย่าง…</option>
+      <option value="0">1. ควบคุมกระบอกสูบทางเดียวโดยตรง</option>
+      <option value="1">2. ควบคุมกระบอกสูบสองทางผ่านวาล์ว 5/2</option>
+      <option value="2">3. เดินหน้า–ถอยกลับอัตโนมัติ (ลิมิต a0, a1)</option>
+    </select>
+    <button id="bUndo" title="เลิกทำ (Ctrl+Z)">เลิกทำ</button>
+    <button id="bClear">ล้างกระดาน</button>
+    <button id="bCopy">คัดลอกวงจร</button>
+    <button id="bPaste">วางวงจร</button>
+  </div>
+</header>
+
+<section id="vHome" class="page">
+  <p class="lead">เลือกได้ว่าจะเริ่มจากทำความรู้จักอุปกรณ์แต่ละตัว หรือเข้าไปต่อวงจรนิวเมติกส์ให้ทำงานจริงเลย</p>
+  <div class="hero">
+    <a class="door" href="#learn"><h2>ความรู้อุปกรณ์</h2><p>ดูสัญลักษณ์คู่กับอุปกรณ์จริง หน้าที่ หลักการทำงาน และความหมายของรูต่อแต่ละรู</p><div class="pics" id="homeLearn"></div><span class="go">เข้าสู่หน้าความรู้</span></a>
+    <a class="door lab" href="#lab"><h2>วาดวงจร</h2><p>ลากอุปกรณ์ ต่อสายลม กดปุ่มดูลมไหลและก้านสูบเคลื่อนที่ สลับดูแบบสัญลักษณ์หรืออุปกรณ์จริงได้</p><div class="pics" id="homeLab"></div><span class="go">เข้าสู่หน้าวาดวงจร</span></a>
+  </div>
+</section>
+<section id="vLearn" class="page"></section>
+<main id="vLab">
+  <nav id="pal" aria-label="อุปกรณ์"><h2>อุปกรณ์ (ลากหรือคลิกเพื่อวาง)</h2></nav>
+  <div id="wrap">
+    <div id="zoom"><button id="zOut" aria-label="ย่อ">−</button><button id="zIn" aria-label="ขยาย">+</button></div>
+    <svg id="cv" xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" viewBox="0 0 1800 1200">
+      <defs id="defs">
+        <pattern id="flow" width="16" height="4" patternUnits="userSpaceOnUse"><rect width="8" height="4" fill="#fff"/></pattern>
+      </defs>
+      <g id="layer"></g>
+    </svg>
+    <div id="hint"></div>
+  </div>
+  <aside id="info"></aside>
+</main>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
