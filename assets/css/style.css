@@ -115,3 +115,43 @@ body:not([data-view=lab]) #vLab,body:not([data-view=home]) #vHome,body:not([data
 #loadErr{max-width:760px;margin:40px auto;padding:20px;border:1px solid #f0c6c2;background:#fff5f4;border-radius:12px;color:#8a1c12}
 .nav a.adm{color:var(--mut);font-size:14px}
 .cat{font-size:18px;color:var(--deep);margin:22px 0 0}
+
+#info h4{margin:16px 0 4px;font-size:16px;color:var(--deep)}
+#info .sm{font-size:13px;color:var(--mut);margin:0 0 6px}
+#info ol.steps{padding-left:22px;margin:4px 0;display:grid;gap:4px}
+#info ol.steps li{font-size:14px}
+#info .step{all:unset;cursor:pointer;display:block;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;font-size:14px}
+#info .step:hover{border-color:#9cc3ec;background:#f3f8fe}
+#info .step.on{border-color:#f26b1d;background:#fff3ea}
+#info .step:focus-visible{outline:3px solid var(--acc)}
+#info .step small{color:var(--mut)}
+#info ol.sm2{padding-left:20px;font-size:14px;margin:4px 0}
+#info ol.sm2 li{margin:3px 0}
+#info details.gd{margin:10px 0;font-size:14px}
+#info details.gd summary{cursor:pointer;color:var(--deep);font-weight:500;min-height:32px;display:flex;align-items:center}
+
+/* ---------- phone ---------- */
+@media(max-width:600px){
+ header{padding:10px 14px;gap:8px}
+ header h1{font-size:19px;flex-basis:100%}
+ header h1 small{display:none}
+ .nav{flex-wrap:nowrap;overflow-x:auto;width:100%;gap:4px;scrollbar-width:none}
+ .nav a{min-height:38px;padding:0 12px;flex:none;font-size:15px}
+ .seg button{min-height:36px;padding:0 12px}
+ body[data-view=lab] .seg{order:5}
+ .tools{width:100%;flex-wrap:nowrap}
+ .tools select{flex:1;min-width:0}
+ .tools button{flex:none;padding:0 10px}
+ #vLab{height:auto;min-height:0}
+ #pal{padding:8px;gap:6px}
+ .pi{flex:0 0 84px;min-height:84px}
+ .pi img{height:40px}
+ .pi span{font-size:11px}
+ #wrap{height:62dvh}
+ #hint{font-size:13px;padding:6px 10px}
+ #zoom{margin:6px}
+ #info{padding:12px 14px 40px}
+ .page{padding:18px 14px 40px}
+ .door{min-height:0;padding:18px}
+}
+#hint{pointer-events:none}

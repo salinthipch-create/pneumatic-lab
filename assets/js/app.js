@@ -35,6 +35,7 @@ const LAB = LIST.filter(d => d.behavior && d.behavior !== 'none').map(d => d.id)
 
 /* ---------- geometry ---------- */
 const TOP = 20, RD = 100, WW = 1800, WH = 1200;
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const svg = $('cv'), layer = $('layer'), wrap = $('wrap');
 let mode = 'sym', zoom = 1, comps = [], tubes = [], sel = null, conn = null, mouse = { x: 0, y: 0 }, drag = null, nid = 1, hist = [];
 
@@ -208,7 +209,7 @@ function ports(c) {
   for (const p of portList(c)) {
     const k = c.id + ':' + p.id, on = P[k] > 0, hot = conn === k, lb = p.l || p.id;
     if (mode === 'sym') {
-      g += `<g class="port" data-port="${k}"><circle cx="${p.x}" cy="${p.y}" r="9" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="4" fill="${hot ? '#f26b1d' : on ? '#1f3fbf' : 'transparent'}"/></g>`;
+      g += `<g class="port" data-port="${k}"><circle cx="${p.x}" cy="${p.y}" r="${TOUCH ? 16 : 9}" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="4" fill="${hot ? '#f26b1d' : on ? '#1f3fbf' : 'transparent'}"/></g>`;
     } else {
       if (p.ex && !tubes.some(q => q.a === k || q.b === k)) continue;
       g += `<g class="port" data-port="${k}"><circle cx="${p.x}" cy="${p.y}" r="16" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="10" fill="${hot ? '#f26b1d' : on ? '#1f7ae0' : '#26323d'}" stroke="#fff" stroke-width="2"/><text x="${p.x}" y="${p.y + 4}" font-size="${lb.length > 1 ? 9 : 11}" fill="#fff" text-anchor="middle">${esc(B(c.type) === 'manifold' && p.id === 'in' ? 'IN' : lb)}</text></g>`;
@@ -239,6 +240,7 @@ function render() {
     else { g += `<path d="${d}" fill="none" stroke="${s ? '#f26b1d' : on ? '#1f3fbf' : 'var(--ink)'}" stroke-width="${on ? 2.8 : 1.5}"/>`; if (on) g += `<path class="flowing" d="${d}" fill="none" stroke="#8fa8ff" stroke-width="2.8" stroke-dasharray="4 20"/>`; }
     g += '</g>';
   });
+  let top = '';
   for (const c of comps) {
     const s = sel && sel.comp === c.id, { w, h } = box(c.type), o = P0(c);
     g += `<g transform="translate(${o.x},${o.y})"><g class="comp" data-id="${c.id}">`;
@@ -252,8 +254,10 @@ function render() {
       g += `<text x="0" y="14" font-size="13" font-weight="700" fill="${on ? '#f26b1d' : 'var(--ink)'}">${esc(c.label)}</text>`;
       const st = isV32(c.type) ? '' : stat(c); if (st) g += `<text x="0" y="${h - 8}" font-size="12" fill="var(--mut)">${esc(st)}</text>`;
     }
-    g += `</g><g style="color:var(--ink)">${controls(c)}${ports(c)}</g></g>`;
+    g += `</g></g>`;
+    top += `<g transform="translate(${o.x},${o.y})" style="color:var(--ink)">${controls(c)}${ports(c)}</g>`;
   }
+  g += top;
   for (const c of comps) {
     if (B(c.type) !== 'v32roller' || !c.link) continue; const L = byId(c.link.c); if (!L) continue;
     const e = rodEnd(L, c.link.p);
@@ -267,7 +271,7 @@ function render() {
 }
 function hint() {
   const h = $('hint');
-  const m = conn ? '<b>กำลังต่อท่อ:</b> คลิกรูของอุปกรณ์อีกตัวเพื่อต่อ (Esc เพื่อยกเลิก)' : '<b>วิธีใช้:</b> คลิกที่รูต่อ (วงกลม) แล้วคลิกอีกรูเพื่อต่อท่อลม · ลากตัวอุปกรณ์เพื่อย้าย · คลิกท่อ/อุปกรณ์แล้วกด Delete เพื่อลบ';
+  const m = conn ? '<b>กำลังต่อท่อ:</b> คลิกหรือแตะรูของอุปกรณ์อีกตัวเพื่อต่อ (แตะที่ว่างเพื่อยกเลิก)' : (TOUCH ? '<b>วิธีใช้:</b> แตะรู แล้วแตะอีกรูเพื่อต่อสาย · สองนิ้วเพื่อซูม' : '<b>วิธีใช้:</b> คลิกที่รูต่อ (วงกลม) แล้วคลิกอีกรูเพื่อต่อท่อลม · ลากอุปกรณ์เพื่อย้าย · ลากที่ว่างเพื่อเลื่อน · Ctrl + ล้อเมาส์เพื่อซูม · คลิกท่อ/อุปกรณ์แล้วกด Delete เพื่อลบ');
   const w = warns.map(x => `<span class="warn">${esc(x)}</span>`).join('');
   if (h._m !== m + w) { h.innerHTML = m + w; h._m = m + w; }
 }
@@ -285,6 +289,7 @@ function portRows(d) {
 function info() {
   const el = $('info');
   const c = sel && sel.comp && byId(sel.comp);
+  if (!c && comps.length) { el.innerHTML = guide(); bindGuide(); return; }
   if (!c) {
     el.innerHTML = `<h2>คำแนะนำ</h2><h3>ทดลองต่อวงจร</h3><p>เลือก “วงจรตัวอย่าง” ด้านบน หรือคลิกอุปกรณ์ทางซ้ายเพื่อวางลงกระดาน</p><ul><li>ปุ่ม <b>สัญลักษณ์ / อุปกรณ์จริง</b> สลับมุมมองได้ทุกเมื่อ วงจรเดิมยังทำงานต่อ</li><li>แต่ละมุมมองจัดตำแหน่งอุปกรณ์ได้อิสระ</li><li>ท่อที่มีลมแรงดันจะเป็นสีน้ำเงินและมีลมไหล</li><li>วงกลมสีส้มกะพริบ = ลมรั่วจากรูที่ยังไม่ได้ต่อ</li></ul>`;
     return;
@@ -301,6 +306,34 @@ function info() {
   const lt = $('lt'); if (lt) lt.onchange = () => { c.latch = lt.checked; c.hold = false; };
   $('bDel').onclick = () => removeSel();
 }
+/* ---------- wiring guide: how to connect the circuit ---------- */
+let curEx = null;
+const pname = (c, id) => { const p = DEV[c.type].ports.find(q => q.id === id); return p ? p.t : ''; };
+function guide() {
+  const E = curEx != null ? EX[curEx] : null;
+  const steps = tubes.map((t, i) => {
+    const [ca, pa] = t.a.split(':'), [cb, pb] = t.b.split(':'), A = byId(ca), Z = byId(cb); if (!A || !Z) return '';
+    const on = sel && sel.tube === i;
+    return `<li><button class="step${on ? ' on' : ''}" data-step="${i}"><b>${esc(A.label)}</b> รู ${esc(pa)} <small>(${esc(pname(A, pa))})</small> → <b>${esc(Z.label)}</b> รู ${esc(pb)} <small>(${esc(pname(Z, pb))})</small></button></li>`;
+  }).join('');
+  const parts = comps.map(c => `<li><b>${esc(c.label)}</b> ${esc(DEV[c.type].name)}</li>`).join('');
+  let h = `<h2>วิธีต่อวงจร</h2><h3>${E ? esc(E.title) : 'วงจรบนกระดาน'}</h3>`;
+  if (E) h += `<p>${esc(E.goal)}</p>`;
+  h += `<details class="gd"><summary>อุปกรณ์ที่ใช้ (${comps.length})</summary><ul>${parts}</ul></details>`;
+  h += tubes.length ? `<h4>ขั้นตอนต่อสายลม</h4><p class="sm">คลิกแต่ละขั้นเพื่อดูสายเส้นนั้นบนวงจร (สีส้ม)</p><ol class="steps">${steps}</ol>` : `<p class="warn">ยังไม่มีสายลม คลิกรูต่อ (วงกลม) แล้วคลิกอีกรูเพื่อต่อ</p>`;
+  if (E) h += `<h4>วิธีทดลอง</h4><ol class="sm2">${E.run.map(x => `<li>${esc(x)}</li>`).join('')}</ol><h4>หลักการทำงาน</h4><p>${esc(E.how)}</p>`;
+  h += `<details class="gd"${E ? '' : ' open'}><summary>หลักการต่อวงจรนิวเมติกส์ทั่วไป</summary><ol class="sm2">
+    <li>เริ่มจากแหล่งจ่ายลม (0P1) ต่อเข้าชุด FRL (0Z1) ก่อนเสมอ</li>
+    <li>จาก FRL ต่อเข้าตัวกระจายลม หรือต่อเข้ารู <b>1</b> (ลมเข้า) ของวาล์วโดยตรง</li>
+    <li>รู <b>2</b> และ <b>4</b> ของวาล์วคือทางลมออก ต่อไปยังกระบอกสูบหรือรูสัญญาณของวาล์วตัวอื่น</li>
+    <li>รู <b>3</b> และ <b>5</b> เป็นรูระบายลมทิ้ง ไม่ต้องต่อสาย</li>
+    <li>รู <b>12</b> และ <b>14</b> เป็นรูสัญญาณ รับลมจากรู 2 ของวาล์ว 3/2 (ปุ่มกดหรือลิมิตสวิตช์)</li>
+    <li>กระบอกสูบสองทาง: ลมเข้ารู A ก้านยื่นออก ลมเข้ารู B ก้านหดกลับ จึงต้องใช้วาล์ว 5/2 คุม</li></ol></details>`;
+  return h;
+}
+function bindGuide() {
+  document.querySelectorAll('#info [data-step]').forEach(b => b.onclick = () => { const i = +b.dataset.step; sel = sel && sel.tube === i ? null : { tube: i }; info(); });
+}
 function removeSel() {
   if (!sel) return; snap();
   if (sel.comp) { const id = sel.comp; comps = comps.filter(c => c.id !== id); tubes = tubes.filter(t => !t.a.startsWith(id + ':') && !t.b.startsWith(id + ':')); for (const c of comps) if (c.link && c.link.c === id) c.link = null; }
@@ -311,7 +344,20 @@ function removeSel() {
 /* ---------- events ---------- */
 function pt(e) { const r = svg.getBoundingClientRect(); return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }; }
 let pressing = null;
+/* pointers: mouse and touch. one finger on empty space pans, two fingers pinch-zoom */
+const ptrs = new Map(); let pan = null, pinch = null;
+function startPinch() {
+  const [a, b] = [...ptrs.values()], r = wrap.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+  pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoom, wx: (wrap.scrollLeft + mx) / zoom, wy: (wrap.scrollTop + my) / zoom };
+  if (drag && !drag.moved) hist.pop(); drag = null; pan = null; conn = null;
+  if (pressing) { pressing.hold = false; pressing = null; }
+}
 svg.addEventListener('pointerdown', e => {
+  if (e.isPrimary) ptrs.clear();            // a new first finger means earlier ones were lifted
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+  if (ptrs.size === 2) { startPinch(); return; }
+  if (ptrs.size > 2) return;
   const p = pt(e); mouse = p;
   const port = e.target.closest('.port'), ctl = e.target.closest('.ctl'), comp = e.target.closest('.comp'), tube = e.target.closest('.tube');
   if (port) {
@@ -322,17 +368,38 @@ svg.addEventListener('pointerdown', e => {
   if (ctl) {
     const c = byId(ctl.dataset.id);
     if (ctl.dataset.ctl === 'power' || ctl.dataset.ctl === 'mf') c.on = !c.on;
-    else { c.hold = c.latch ? !c.hold : true; if (!c.latch) { svg.setPointerCapture(e.pointerId); pressing = c; } }
+    else { c.hold = c.latch ? !c.hold : true; if (!c.latch) { svg.setPointerCapture(e.pointerId); pressing = c; c.t0 = performance.now(); } }
     return;
   }
-  conn = null;
-  if (comp) { const c = byId(comp.dataset.id); sel = { comp: c.id }; snap(); const o = P0(c); drag = { c, dx: p.x - o.x, dy: p.y - o.y, moved: false }; svg.setPointerCapture(e.pointerId); info(); return; }
-  if (tube) { sel = { tube: +tube.dataset.tube }; info(); return; }
-  sel = null; info();
+  if (comp) { conn = null; const c = byId(comp.dataset.id); sel = { comp: c.id }; snap(); const o = P0(c); drag = { c, dx: p.x - o.x, dy: p.y - o.y, moved: false }; svg.setPointerCapture(e.pointerId); info(); return; }
+  if (tube) { conn = null; sel = { tube: +tube.dataset.tube }; info(); return; }
+  pan = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop, moved: false }; svg.setPointerCapture(e.pointerId);
 });
-svg.addEventListener('pointermove', e => { const p = pt(e); mouse = p; if (drag) { setP(drag.c, Math.max(0, Math.round((p.x - drag.dx) / 10) * 10), Math.max(0, Math.round((p.y - drag.dy) / 10) * 10)); drag.moved = true; } });
-const release = () => { if (drag && !drag.moved) hist.pop(); drag = null; if (pressing) { pressing.hold = false; pressing = null; } };
+svg.addEventListener('pointermove', e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()], r = wrap.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    setZoom(pinch.z * (Math.hypot(a.x - b.x, a.y - b.y) || 1) / pinch.d);
+    wrap.scrollLeft = pinch.wx * zoom - mx; wrap.scrollTop = pinch.wy * zoom - my; return;
+  }
+  const p = pt(e); mouse = p;
+  if (pan) { const dx = e.clientX - pan.x, dy = e.clientY - pan.y; if (Math.abs(dx) + Math.abs(dy) > 4) pan.moved = true; wrap.scrollLeft = pan.sl - dx; wrap.scrollTop = pan.st - dy; return; }
+  if (drag) { setP(drag.c, Math.max(0, Math.round((p.x - drag.dx) / 10) * 10), Math.max(0, Math.round((p.y - drag.dy) / 10) * 10)); drag.moved = true; }
+});
+const release = e => {
+  ptrs.delete(e.pointerId);
+  if (pinch) { if (ptrs.size < 2) pinch = null; return; }
+  if (pan) { if (!pan.moved) { conn = null; sel = null; info(); } pan = null; }
+  if (drag && !drag.moved) hist.pop(); drag = null;
+  if (pressing) { const c = pressing, w = 220 - (performance.now() - c.t0); if (w > 0) setTimeout(() => { if (pressing !== c) c.hold = false; }, w); else c.hold = false; pressing = null; }
+};
 svg.addEventListener('pointerup', release); svg.addEventListener('pointercancel', release);
+/* ctrl + mouse wheel (or trackpad pinch) zooms around the pointer */
+wrap.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return; e.preventDefault();
+  const r = wrap.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, wx = (wrap.scrollLeft + mx) / zoom, wy = (wrap.scrollTop + my) / zoom;
+  setZoom(zoom * (e.deltaY > 0 ? .9 : 1.1)); wrap.scrollLeft = wx * zoom - mx; wrap.scrollTop = wy * zoom - my;
+}, { passive: false });
 document.addEventListener('keydown', e => {
   if (document.body.dataset.view !== 'lab' || e.target.matches('input,select,textarea')) return;
   if (e.key === 'Escape') conn = null;
@@ -347,29 +414,32 @@ pal.addEventListener('click', e => { const b = e.target.closest('.pi'); if (!b) 
 pal.addEventListener('dragstart', e => { const b = e.target.closest('.pi'); if (b) e.dataTransfer.setData('text/plain', b.dataset.t); });
 wrap.addEventListener('dragover', e => e.preventDefault());
 wrap.addEventListener('drop', e => { e.preventDefault(); const t = e.dataTransfer.getData('text/plain'); if (!DEV[t]) return; snap(); const p = pt(e); const b = box(t); const c = add(t, p.x - b.w / 2, p.y - b.h / 2); sel = { comp: c.id }; info(); });
-function setZoom(z) { zoom = Math.min(1.6, Math.max(.45, Math.round(z * 100) / 100)); svg.setAttribute('width', WW * zoom); svg.setAttribute('height', WH * zoom); svg.setAttribute('viewBox', `0 0 ${WW} ${WH}`); }
+function setZoom(z) { zoom = Math.min(1.6, Math.max(.2, Math.round(z * 100) / 100)); svg.setAttribute('width', WW * zoom); svg.setAttribute('height', WH * zoom); svg.setAttribute('viewBox', `0 0 ${WW} ${WH}`); }
 $('zIn').onclick = () => setZoom(zoom + .1); $('zOut').onclick = () => setZoom(zoom - .1);
 $('bUndo').onclick = undo;
-$('bClear').onclick = () => { snap(); load({ comps: [], tubes: [] }); };
-$('bCopy').onclick = async e => { try { await navigator.clipboard.writeText(JSON.stringify(save())); e.target.textContent = 'คัดลอกแล้ว'; } catch (_) { e.target.textContent = 'คัดลอกไม่ได้'; } setTimeout(() => e.target.textContent = 'คัดลอกวงจร', 1500); };
-$('bPaste').onclick = () => {
-  const el = $('info'); el.innerHTML = `<h2>วางวงจร</h2><p>วางข้อความวงจรที่คัดลอกไว้ (Ctrl+V) แล้วกดโหลด</p><textarea id="ta" rows="8" style="width:100%;font:13px monospace"></textarea><button id="bLd">โหลดวงจร</button> <button id="bCx">ยกเลิก</button><p id="er" class="warn" hidden></p>`;
-  $('bCx').onclick = info; $('bLd').onclick = () => { try { const o = JSON.parse($('ta').value); if (!Array.isArray(o.comps) || !Array.isArray(o.tubes)) throw 0; snap(); load(o); } catch (_) { const r = $('er'); r.hidden = false; r.textContent = 'ข้อมูลไม่ถูกต้อง'; } };
-};
-
+$('bClear').onclick = () => { snap(); curEx = null; load({ comps: [], tubes: [] }); };
 /* ---------- example circuits (use the built-in device ids) ---------- */
 const T = (a, x, b, y) => tubes.push({ a: a.id + ':' + x, b: b.id + ':' + y });
 const EX = [
-  { need: ['source', 'frl', 'v32push', 'cyl1'], f: () => { const s = add('source', 40, 520), f = add('frl', 220, 540), v = add('v32push', 460, 400), a = add('cyl1', 430, 140); T(s, 'P', f, '1'); T(f, '2', v, '1'); T(v, '2', a, '1'); } },
-  { need: ['source', 'frl', 'mf', 'v32push', 'v52', 'cyl2'], f: () => { const s = add('source', 30, 800), f = add('frl', 180, 810), m = add('mf', 400, 760), b1 = add('v32push', 220, 500), b2 = add('v32push', 820, 500), v = add('v52', 520, 260), a = add('cyl2', 520, 40); T(s, 'P', f, '1'); T(f, '2', m, 'in'); T(m, 't1', b1, '1'); T(m, 't3', b2, '1'); T(m, 't2', v, '1'); T(b1, '2', v, '14'); T(b2, '2', v, '12'); T(v, '4', a, 'A'); T(v, '2', a, 'B'); } },
-  { need: ['source', 'frl', 'mf', 'v32push', 'v32roller', 'v52', 'flow', 'cyl2'], f: () => { const s = add('source', 30, 900), f = add('frl', 180, 910), m = add('mf', 420, 880), st = add('v32push', 200, 640, { latch: true }), r0 = add('v32roller', 200, 420), r1 = add('v32roller', 1080, 520), v = add('v52', 580, 290), fc = add('flow', 780, 160), a = add('cyl2', 1000, 20); r0.link = { c: a.id, p: 'a0' }; r1.link = { c: a.id, p: 'a1' }; fc.f = 35; fc.rx = 620; fc.ry = 120; v.rx = 560; v.ry = 300; T(s, 'P', f, '1'); T(f, '2', m, 'in'); T(m, 't1', st, '1'); T(st, '2', r0, '1'); T(r0, '2', v, '14'); T(m, 't3', r1, '1'); T(r1, '2', v, '12'); T(m, 't2', v, '1'); T(v, '4', fc, '1'); T(fc, '2', a, 'A'); T(v, '2', a, 'B'); } }
+  { title: 'ควบคุมกระบอกสูบทางเดียวโดยตรง', goal: 'กดปุ่มแล้วก้านสูบยื่นออก ปล่อยปุ่มแล้วก้านสูบหดกลับ เป็นวงจรพื้นฐานที่สุด',
+    run: ['กดปุ่ม “กดค้างไว้” ใต้วาล์ว 1S1 ค้างไว้ ก้านสูบ 1A1 จะยื่นออก', 'ปล่อยปุ่ม ก้านสูบหดกลับเองด้วยแรงสปริง'],
+    how: 'ลมจากถังลม 0P1 ผ่านชุด FRL 0Z1 ไปรออยู่ที่รู 1 ของวาล์ว 1S1 เมื่อกดปุ่ม วาล์วเลื่อนให้รู 1 ต่อกับรู 2 ลมจึงไหลเข้ากระบอกสูบดันก้านออก เมื่อปล่อยปุ่ม สปริงดันวาล์วกลับ รู 2 ต่อกับรู 3 ลมในกระบอกสูบระบายทิ้ง สปริงในกระบอกสูบดันก้านกลับ',
+    need: ['source', 'frl', 'v32push', 'cyl1'], f: () => { const s = add('source', 40, 520), f = add('frl', 220, 540), v = add('v32push', 460, 400), a = add('cyl1', 430, 140); T(s, 'P', f, '1'); T(f, '2', v, '1'); T(v, '2', a, '1'); } },
+  { title: 'ควบคุมกระบอกสูบสองทางผ่านวาล์ว 5/2 (ควบคุมทางอ้อม)', goal: 'กดปุ่ม 1S1 ครั้งเดียวก้านสูบยื่นออกและค้างไว้ กดปุ่ม 1S2 ก้านสูบหดกลับ',
+    run: ['กดปุ่มใต้ 1S1 แล้วปล่อย ก้านสูบ 1A1 ยื่นออกและค้างอยู่', 'กดปุ่มใต้ 1S2 แล้วปล่อย ก้านสูบหดกลับ', 'ลองกดทั้งสองปุ่มค้างพร้อมกัน จะเห็นป้ายเตือน “สัญญาณซ้อน”'],
+    how: 'ลมจาก 0P1 ผ่าน 0Z1 เข้าตัวกระจายลม 0Z2 แล้วแยกไปสามทาง: รู 1 ของวาล์ว 1V1 (ลมกำลัง) และรู 1 ของปุ่ม 1S1, 1S2 (ลมสัญญาณ) เมื่อกด 1S1 ลมไปที่รู 14 วาล์ว 1V1 จึงเลื่อนให้ลมจากรู 1 ไปรู 4 เข้าช่อง A ก้านยื่นออก เมื่อกด 1S2 ลมไปที่รู 12 วาล์วเลื่อนกลับให้ลมไปรู 2 เข้าช่อง B ก้านหดกลับ วาล์ว 5/2 แบบนี้จำตำแหน่งไว้ได้ จึงไม่ต้องกดปุ่มค้าง',
+    need: ['source', 'frl', 'mf', 'v32push', 'v52', 'cyl2'], f: () => { const s = add('source', 30, 800), f = add('frl', 180, 810), m = add('mf', 400, 760), b1 = add('v32push', 220, 500), b2 = add('v32push', 820, 500), v = add('v52', 520, 260), a = add('cyl2', 520, 40); T(s, 'P', f, '1'); T(f, '2', m, 'in'); T(m, 't1', b1, '1'); T(m, 't3', b2, '1'); T(m, 't2', v, '1'); T(b1, '2', v, '14'); T(b2, '2', v, '12'); T(v, '4', a, 'A'); T(v, '2', a, 'B'); } },
+  { title: 'เดินหน้า–ถอยกลับอัตโนมัติ (ลิมิตสวิตช์ a0, a1)', goal: 'เปิดปุ่มเริ่ม แล้วกระบอกสูบยื่นออกและหดกลับเองต่อเนื่อง โดยมีลิมิตสวิตช์ตรวจตำแหน่งปลายก้าน',
+    run: ['ปุ่มใต้ 1S1 เป็นแบบกดค้าง กดหนึ่งครั้งเพื่อเริ่ม กดอีกครั้งเพื่อหยุด', 'ดูก้านสูบ 1A1 ยื่นออกช้า ๆ (ถูกหรี่ด้วย 1V2) แล้วหดกลับเมื่อชนลิมิต a1', 'คลิกที่ 1V2 แล้วเลื่อนแถบด้านขวาเพื่อปรับความเร็ว'],
+    how: 'ลิมิต 1S2 (a0) ถูกกดอยู่ตอนก้านหดสุด และต่ออนุกรมกับปุ่มเริ่ม 1S1 เมื่อเปิดปุ่มเริ่ม ลมผ่าน 1S1 และ 1S2 ไปที่รู 14 ของ 1V1 ก้านจึงยื่นออก (ผ่านวาล์วหรี่ 1V2 จึงช้าลง) เมื่อก้านยื่นสุดไปกดลิมิต 1S3 (a1) ลมไปที่รู 12 วาล์วสลับ ก้านหดกลับ พอก้านกลับไปกด a0 อีกครั้ง ถ้าปุ่มเริ่มยังเปิดอยู่ก็จะวนรอบใหม่ การต่อ a0 อนุกรมกับปุ่มเริ่มช่วยกันสัญญาณซ้อนที่รู 14 และ 12',
+    need: ['source', 'frl', 'mf', 'v32push', 'v32roller', 'v52', 'flow', 'cyl2'], f: () => { const s = add('source', 30, 900), f = add('frl', 180, 910), m = add('mf', 420, 880), st = add('v32push', 200, 640, { latch: true }), r0 = add('v32roller', 200, 420), r1 = add('v32roller', 1080, 520), v = add('v52', 580, 290), fc = add('flow', 780, 160), a = add('cyl2', 1000, 20); r0.link = { c: a.id, p: 'a0' }; r1.link = { c: a.id, p: 'a1' }; fc.f = 35; fc.rx = 620; fc.ry = 120; v.rx = 560; v.ry = 300; T(s, 'P', f, '1'); T(f, '2', m, 'in'); T(m, 't1', st, '1'); T(st, '2', r0, '1'); T(r0, '2', v, '14'); T(m, 't3', r1, '1'); T(r1, '2', v, '12'); T(m, 't2', v, '1'); T(v, '4', fc, '1'); T(fc, '2', a, 'A'); T(v, '2', a, 'B'); } }
 ];
 function loadEx(i) {
   const E = EX[i]; if (!E) return;
   const miss = E.need.filter(k => !DEV[k] || B(k) === 'none');
   snap(); comps = []; tubes = []; nid = 1; sel = null;
   if (miss.length) { info(); $('info').insertAdjacentHTML('afterbegin', `<p class="warn">วงจรตัวอย่างนี้ต้องใช้อุปกรณ์รหัส ${esc(miss.join(', '))} ซึ่งถูกลบหรือเปลี่ยนรหัสในหลังบ้าน</p>`); return; }
-  E.f(); for (const c of comps) if (B(c.type) === 'v32roller') placeRoller(c); info(); fit();
+  E.f(); curEx = i; for (const c of comps) if (B(c.type) === 'v32roller') placeRoller(c); info(); fit();
 }
 function fit() { if (!comps.length || !wrap.clientWidth) return; const bs = comps.map(c => ({ c: P0(c), b: box(c.type) })); const x0 = Math.min(...bs.map(o => o.c.x)), y0 = Math.min(...bs.map(o => o.c.y)), x1 = Math.max(...bs.map(o => o.c.x + o.b.w)), y1 = Math.max(...bs.map(o => o.c.y + o.b.h)); setZoom(Math.min(1, (wrap.clientWidth - 40) / (x1 - x0 + 60), (wrap.clientHeight - 80) / (y1 - y0 + 60))); requestAnimationFrame(() => wrap.scrollTo(Math.max(0, (x0 - 30) * zoom), Math.max(0, (y0 - 30) * zoom))); }
 $('ex').onchange = e => { if (e.target.value !== '') loadEx(+e.target.value); e.target.value = ''; };

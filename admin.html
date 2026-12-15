@@ -11,6 +11,17 @@
 <link rel="stylesheet" href="assets/css/admin.css">
 </head>
 <body class="admin">
+<div id="gate">
+  <form id="gateForm" class="gatebox">
+    <h1>หลังบ้าน</h1>
+    <p>ใส่รหัสผ่านเพื่อแก้ไขข้อมูลอุปกรณ์</p>
+    <label for="gatePw">รหัสผ่าน</label>
+    <input id="gatePw" type="password" autocomplete="current-password" required autofocus>
+    <p id="gateErr" class="gerr" hidden>รหัสผ่านไม่ถูกต้อง</p>
+    <button class="pri" type="submit">เข้าสู่หลังบ้าน</button>
+    <a href="index.html">← กลับหน้าเว็บ</a>
+  </form>
+</div>
 <header>
   <h1><a href="index.html">หลังบ้าน</a><small>เพิ่ม แก้ไข และลบอุปกรณ์ในหน้าความรู้และหน้าวาดวงจร</small></h1>
   <div class="tools">
@@ -20,6 +31,7 @@
     <label class="filebtn">นำเข้า JSON<input id="fImport" type="file" accept=".json,application/json" hidden></label>
     <button id="bGithub">บันทึกขึ้น GitHub</button>
     <button id="bReset" class="ghost">ทิ้งร่าง โหลดข้อมูลจริง</button>
+    <button id="bLogout" class="ghost">ออกจากระบบ</button>
   </div>
 </header>
 <div id="status" role="status"></div>

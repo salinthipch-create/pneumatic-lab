@@ -2,8 +2,28 @@
    ไม่มีฐานข้อมูล ข้อมูลทั้งหมดอยู่ในไฟล์ JSON ไฟล์เดียว
    - ระหว่างแก้ไข เก็บเป็น "ร่าง" ใน localStorage ของเบราว์เซอร์นี้
    - เผยแพร่จริงโดย ดาวน์โหลด devices.json ไปแทนไฟล์เดิม หรือ บันทึกขึ้น GitHub ผ่าน API */
+/* รหัสผ่านหลังบ้าน: เก็บเป็นค่า SHA-256 ไม่เก็บรหัสจริงไว้ในไฟล์
+   เปลี่ยนรหัสผ่าน: ดูวิธีใน README.md หัวข้อ "เปลี่ยนรหัสผ่านหลังบ้าน" */
+const ADMIN_PASSWORD_SHA256 = 'fc4e599ed8a66103443827306bd2981b2be0fff46182298988d4f3e0877dd8a9';
+
 (async () => {
 const $ = id => document.getElementById(id);
+/* ---------- password gate ---------- */
+async function sha256(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const unlocked = () => { try { return sessionStorage.getItem('pn-admin') === ADMIN_PASSWORD_SHA256; } catch (e) { return false; } };
+if (!unlocked()) {
+  document.body.classList.add('locked');
+  await new Promise(done => {
+    $('gateForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const ok = (await sha256($('gatePw').value)) === ADMIN_PASSWORD_SHA256;
+      if (!ok) { $('gateErr').hidden = false; $('gatePw').select(); return; }
+      try { sessionStorage.setItem('pn-admin', ADMIN_PASSWORD_SHA256); } catch (_) {}
+      document.body.classList.remove('locked'); done();
+    });
+  });
+}
+$('bLogout').onclick = () => { try { sessionStorage.removeItem('pn-admin'); sessionStorage.removeItem('pn-gh-token'); } catch (e) {} location.reload(); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const status = (msg, err) => { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; clearTimeout(status.t); if (msg) status.t = setTimeout(() => s.textContent = '', 6000); };
 
