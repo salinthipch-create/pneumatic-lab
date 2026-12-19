@@ -44,12 +44,21 @@ function spot(t, view, id, i) {               // port position in image pixels, 
   if (q) return q;
   const n = DEV[t].ports.length; return [V.w * (i + 1) / (n + 1), V.h, 'd'];
 }
-function rgeo(t) { const R = DEV[t].real, k = (R.width || 160) / R.w, o = isCyl(t) && R.rod ? RD : 0; return { k, o, w: o + R.w * k, h: TOP + R.h * k + 24 }; }
-function sgeo(t) { const S = DEV[t].symbol, s = S.scale || 1, a = S.anim || {}; return { s, w: (S.w + (a.extra || 0)) * s, h: S.h * s }; }
+/* ก้านสูบ: กำหนดด้วย 2 จุดบนรูป rod = {tip: x ปลายก้าน, body: x จุดที่ก้านออกจากตัวกระบอก}
+   ถ้า tip < body ก้านยื่นไปทางซ้าย ถ้า tip > body ก้านยื่นไปทางขวา ใช้ได้กับรูปกระบอกสูบทุกแบบ */
+function rodOf(t, view) {
+  const V = DEV[t][view], r = V && V.rod;
+  if (!isCyl(t) || !r || r.tip == null || r.body == null || r.tip === r.body) return null;
+  return { tip: r.tip, body: r.body, y: r.y ?? V.h / 2, left: r.tip < r.body, travel: view === 'real' ? RD : (r.travel || Math.round(V.w * .3)) };
+}
+const useMove = t => { const a = DEV[t].symbol.anim; return isCyl(t) && a && a.move; };
+function rgeo(t) { const R = DEV[t].real, k = (R.width || 160) / R.w, r = rodOf(t, 'real'), o = r && r.left ? RD : 0; return { k, o, w: R.w * k + (r ? RD : 0), h: TOP + R.h * k + 24 }; }
+function symOff(t) { const r = !useMove(t) && rodOf(t, 'symbol'); return r && r.left ? r.travel : 0; }
+function sgeo(t) { const S = DEV[t].symbol, s = S.scale || 1, a = S.anim || {}, r = !useMove(t) && rodOf(t, 'symbol'); return { s, w: (S.w + (a.extra || (r ? r.travel : 0))) * s, h: S.h * s + (isCyl(t) && !useMove(t) && !r ? 10 * s : 0) }; }
 function box(t) { if (mode === 'sym') { const g = sgeo(t); return { w: g.w, h: g.h }; } const g = rgeo(t); return { w: g.w, h: g.h }; }
 function portList(c) {
   const t = c.type;
-  if (mode === 'sym') { const s = sgeo(t).s; return DEV[t].ports.map((p, i) => { const q = spot(t, 'symbol', p.id, i); return { ...p, x: q[0] * s, y: q[1] * s, d: q[2] }; }); }
+  if (mode === 'sym') { const s = sgeo(t).s, off = symOff(t); return DEV[t].ports.map((p, i) => { const q = spot(t, 'symbol', p.id, i); return { ...p, x: (q[0] + off) * s, y: q[1] * s, d: q[2] }; }); }
   const g = rgeo(t);
   return DEV[t].ports.map((p, i) => { const q = spot(t, 'real', p.id, i); return { ...p, x: g.o + q[0] * g.k, y: TOP + q[1] * g.k, d: q[2] }; });
 }
@@ -59,8 +68,9 @@ function setP(c, x, y) { if (mode === 'sym') { c.x = x; c.y = y; } else { c.rx =
 function portXY(c, id) { const p = portList(c).find(q => q.id === id), o = P0(c); return { x: o.x + p.x, y: o.y + p.y, d: p.d }; }
 function placeRoller(r) {
   const L = r.link && byId(r.link.c); if (!L) return;
-  const g = rgeo(L.type), lx = L.rx ?? L.x, ly = L.ry ?? L.y, tip = lx + RD - RD * (r.link.p === 'a1' ? 1 : 0);
-  r.rx = Math.round(tip - 16 - (r.link.p === 'a1' ? 60 : 0)); r.ry = Math.round(ly + g.h + 6);
+  const g = rgeo(L.type), lx = L.rx ?? L.x, ly = L.ry ?? L.y, tip = lx + realRodX(L.type, r.link.p === 'a1' ? 1 : 0), rd = rodOf(L.type, 'real');
+  const away = (rd && !rd.left ? 1 : -1) * (r.link.p === 'a1' ? 60 : 0);
+  r.rx = Math.round(tip - 16 + away); r.ry = Math.round(ly + g.h + 6);
 }
 
 /* image defs: symbol and real images, masks for the moving parts of symbols */
@@ -169,7 +179,16 @@ function symImg(c) {
     if (a.fill && d > 0) { const [x0, y0, x1, y1, at] = a.fill; g += sl(x0, y0, x1 - x0, y1 - y0, at, d); }
     return g;
   }
+  const rd = isCyl(t) && rodOf(t, 'symbol');
+  if (rd) {                                   // ยืดก้านสูบจากจุด 2 จุดที่ตั้งไว้
+    const d = rd.travel * c.pos, H = S.h, W = S.w;
+    const sl = (sx, sw, X, w) => `<svg x="${X}" y="0" width="${Math.max(0, w)}" height="${H}" viewBox="${sx} 0 ${sw} ${H}" preserveAspectRatio="none"><use href="#sy-${t}"/></svg>`;
+    const g = rd.left ? sl(rd.body, W - rd.body, rd.body, W - rd.body) + sl(rd.tip, rd.body - rd.tip, rd.tip - d, rd.body - rd.tip + d) + sl(0, rd.tip, -d, rd.tip)
+                      : sl(0, rd.body, 0, rd.body) + sl(rd.body, rd.tip - rd.body, rd.body, rd.tip - rd.body + d) + sl(rd.tip, W - rd.tip, rd.tip + d, W - rd.tip);
+    return `<g transform="translate(${symOff(t)},0)">${g}</g>`;
+  }
   let g = `<use href="#sy-${t}"/>`;
+  if (isCyl(t)) g += `<rect x="0" y="${S.h + 2}" width="${S.w}" height="6" rx="3" fill="#e3e9ee"/><rect x="0" y="${S.h + 2}" width="${S.w * c.pos}" height="6" rx="3" fill="#1f3fbf"/>`;
   if ((isV32(t) && c.act) || (B(t) === 'v52' && c.st === 'A')) g += `<rect x="-4" y="-4" width="${S.w + 8}" height="${S.h + 8}" fill="none" stroke="#f26b1d" stroke-width="4" rx="8"/>`;
   return g;
 }
@@ -183,10 +202,12 @@ function stat(c) {
 }
 function realArt(c) {
   const t = c.type, R = DEV[t].real, g = rgeo(t), k = g.k;
-  if (isCyl(t) && R.rod) {
-    const x = R.rod, h = R.h * k, d = RD * c.pos;
-    const sl = (sx, sw, X, W) => `<svg x="${X}" y="${TOP}" width="${W}" height="${h}" viewBox="${sx} 0 ${sw} ${R.h}" preserveAspectRatio="none"><use href="#re-${t}"/></svg>`;
-    return sl(x.body, R.w - x.body, RD + x.body * k, (R.w - x.body) * k) + sl(x.tip, x.body - x.tip, RD - d + x.tip * k - .6, d + (x.body - x.tip) * k + 1.2) + sl(0, x.tip, RD - d, x.tip * k);
+  const rd = isCyl(t) && rodOf(t, 'real');
+  if (rd) {
+    const h = R.h * k, d = RD * c.pos, o = g.o;
+    const sl = (sx, sw, X, W) => `<svg x="${X}" y="${TOP}" width="${Math.max(0, W)}" height="${h}" viewBox="${sx} 0 ${sw} ${R.h}" preserveAspectRatio="none"><use href="#re-${t}"/></svg>`;
+    if (rd.left) return sl(rd.body, R.w - rd.body, o + rd.body * k, (R.w - rd.body) * k) + sl(rd.tip, rd.body - rd.tip, o - d + rd.tip * k - .6, d + (rd.body - rd.tip) * k + 1.2) + sl(0, rd.tip, o - d, rd.tip * k);
+    return sl(0, rd.body, 0, rd.body * k) + sl(rd.body, rd.tip - rd.body, rd.body * k - .6, d + (rd.tip - rd.body) * k + 1.2) + sl(rd.tip, R.w - rd.tip, rd.tip * k + d, (R.w - rd.tip) * k);
   }
   let o = '';
   if (B(t) === 'v32push' && c.hold && R.button) { const [a, b2, w, hh] = R.button; o += `<ellipse cx="${a + w / 2}" cy="${b2 + hh / 2}" rx="${w / 2}" ry="${hh / 2.4}" fill="#000" opacity=".38"/>`; }
@@ -227,8 +248,18 @@ function pathOf(a, b) {
 }
 function rodEnd(cy, p) {
   const e = p === 'a1' ? 1 : 0, o = P0(cy);
-  if (mode === 'sym') { const S = DEV[cy.type].symbol, a = S.anim || {}, s = sgeo(cy.type).s; return { x: o.x + ((a.rodEnd ?? S.w) + e * (a.dmax || 0)) * s, y: o.y + (a.rodY ?? S.h / 2) * s }; }
-  const g = rgeo(cy.type); return { x: o.x + RD - RD * e + 8, y: o.y + TOP + DEV[cy.type].real.h * g.k / 2 };
+  if (mode === 'sym') {
+    const S = DEV[cy.type].symbol, a = S.anim || {}, s = sgeo(cy.type).s, rd = !useMove(cy.type) && rodOf(cy.type, 'symbol');
+    if (rd) return { x: o.x + (symOff(cy.type) + rd.tip + (rd.left ? -1 : 1) * e * rd.travel) * s, y: o.y + rd.y * s };
+    return { x: o.x + ((a.rodEnd ?? S.w) + e * (a.dmax || 0)) * s, y: o.y + (a.rodY ?? S.h / 2) * s };
+  }
+  const g = rgeo(cy.type), rd = rodOf(cy.type, 'real');
+  return { x: o.x + realRodX(cy.type, e), y: o.y + TOP + (rd ? rd.y : DEV[cy.type].real.h / 2) * g.k };
+}
+function realRodX(t, e) {                       // ตำแหน่งปลายก้านในมุมมองอุปกรณ์จริง (เทียบกับมุมซ้ายของอุปกรณ์)
+  const g = rgeo(t), rd = rodOf(t, 'real');
+  if (!rd) return g.w * (e ? .1 : .3);
+  return g.o + rd.tip * g.k + (rd.left ? -1 : 1) * RD * e;
 }
 function render() {
   let g = '';

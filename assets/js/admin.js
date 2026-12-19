@@ -44,6 +44,7 @@ const BEH = {
   cyl2:      { label: 'กระบอกสูบสองทาง (A ยื่นออก / B หดกลับ)', ports: [P('A', 'ลมเข้าด้านท้าย → ยื่นออก'), P('B', 'ลมเข้าด้านก้าน → หดกลับ')] }
 };
 const PREFIX = { source: '0P', pass: '0Z', manifold: '0Z', flow: '1V', v32push: '1S', v32roller: '1S', v32pilot: '1V', v52: '1V', cyl1: 'A', cyl2: 'A' };
+const isCylB = b => b === 'cyl1' || b === 'cyl2';
 const DIRS = { u: 'ขึ้น', d: 'ลง', l: 'ซ้าย', r: 'ขวา' };
 const EXAMPLES = ['— ไม่มี —', '1. ควบคุมกระบอกสูบทางเดียวโดยตรง', '2. ควบคุมกระบอกสูบสองทางผ่านวาล์ว 5/2', '3. เดินหน้า–ถอยกลับอัตโนมัติ'];
 
@@ -116,7 +117,7 @@ function drawEditor() {
   <details style="margin-top:18px"><summary>ตั้งค่าขั้นสูง: การเคลื่อนไหวของรูป (JSON)</summary>
     <p class="note">ไม่ต้องกรอกก็ใช้งานได้ ถ้าไม่ตั้ง วาล์วที่ทำงานจะมีกรอบสีส้ม และกระบอกสูบจะแสดงแถบระยะชัก รายละเอียดแต่ละค่าอยู่ใน README.md หัวข้อ “โครงสร้างข้อมูล”</p>
     <div class="grid2"><label>symbol.anim<textarea data-json="symbol.anim" rows="5">${esc(d.symbol?.anim ? JSON.stringify(d.symbol.anim) : '')}</textarea></label>
-    <label>real (button, handle, rod)<textarea data-json="real.extra" rows="5">${esc(JSON.stringify(Object.fromEntries(['button', 'handle', 'rod'].filter(k => d.real?.[k]).map(k => [k, d.real[k]]))))}</textarea></label></div>
+    <label>real (button, handle)<textarea data-json="real.extra" rows="5">${esc(JSON.stringify(Object.fromEntries(['button', 'handle'].filter(k => d.real?.[k]).map(k => [k, d.real[k]]))))}</textarea></label></div>
   </details>
   <div class="actions"><button id="bDup">ทำสำเนาอุปกรณ์นี้</button><button id="bDel" class="danger">ลบอุปกรณ์นี้</button></div>`;
   bindEditor();
@@ -126,19 +127,21 @@ function imgBox(view, title, d) {
   return `<div class="imgbox" data-view="${view}"><h4>${title}</h4>
   <div class="stage">${V.img ? stageSvg(view, d) : '<div class="empty">ยังไม่มีรูป</div>'}</div>
   <div class="pchips">${d.ports.map(p => { const q = V.ports?.[p.id]; return `<button data-place="${view}|${esc(p.id)}" class="${q ? 'set' : ''}" aria-pressed="${placing && placing.view === view && placing.id === p.id}">${esc(p.id)}${q ? ' · ' + DIRS[q[2]] : ''}</button>`; }).join('') || '<span class="note">ยังไม่มีรูต่อ</span>'}</div>
+  ${isCylB(d.behavior) ? `<p class="note"><b>ก้านสูบ:</b> กดปุ่มแล้วคลิกบนรูป 2 จุด เพื่อให้ก้านยืด–หดได้</p><div class="pchips rod">${[['@tip', 'ปลายก้านสูบ'], ['@body', 'จุดที่ก้านออกจากตัวกระบอก']].map(([id, l]) => `<button data-place="${view}|${id}" class="${V.rod?.[id.slice(1)] != null ? 'set' : ''}" aria-pressed="${placing && placing.view === view && placing.id === id}">${l}${V.rod?.[id.slice(1)] != null ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
   <div class="irow">
     <label>อัปโหลดรูป<input type="file" accept="image/*" data-up="${view}"></label>
     <label class="check"><input type="checkbox" data-cut="${view}" ${isSym ? 'checked' : 'checked'}> ลบพื้นหลังสีขาว</label>
   </div>
-  <div class="irow">${isSym ? `<label>ขนาดในวงจร (เท่าของรูป)<input type="number" step="0.05" min="0.1" max="3" data-num="symbol.scale" value="${V.scale ?? 1}"></label>` : `<label>ความกว้างในวงจร (px)<input type="number" step="10" min="40" max="800" data-num="real.width" value="${V.width ?? 170}"></label>`}
-  ${placing && placing.view === view ? `<label>ทิศทางสายของรู ${esc(placing.id)}<select data-dir="${view}">${Object.entries(DIRS).map(([k, v]) => `<option value="${k}" ${(V.ports?.[placing.id]?.[2] || 'd') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}</div>
+  <div class="irow">${isSym && isCylB(d.behavior) ? `<label>ระยะยืดของก้าน (px ของรูป)<input type="number" step="10" min="10" max="2000" data-num="symbol.rod.travel" value="${V.rod?.travel ?? Math.round((V.w || 300) * .3)}"></label>` : ''}${isSym ? `<label>ขนาดในวงจร (เท่าของรูป)<input type="number" step="0.05" min="0.1" max="3" data-num="symbol.scale" value="${V.scale ?? 1}"></label>` : `<label>ความกว้างในวงจร (px)<input type="number" step="10" min="40" max="800" data-num="real.width" value="${V.width ?? 170}"></label>`}
+  ${placing && placing.view === view && !placing.id.startsWith('@') ? `<label>ทิศทางสายของรู ${esc(placing.id)}<select data-dir="${view}">${Object.entries(DIRS).map(([k, v]) => `<option value="${k}" ${(V.ports?.[placing.id]?.[2] || 'd') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}</div>
   </div>`;
 }
 function stageSvg(view, d) {
   const V = d[view], r = Math.max(V.w, V.h) / 80;
   const marks = d.ports.map(p => { const q = V.ports?.[p.id]; if (!q) return ''; const hot = placing && placing.view === view && placing.id === p.id; const v = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }[q[2]] || [0, 1];
     return `<line x1="${q[0]}" y1="${q[1]}" x2="${q[0] + v[0] * r * 4}" y2="${q[1] + v[1] * r * 4}" stroke="${hot ? '#f26b1d' : '#1f7ae0'}" stroke-width="${r / 2.5}"/><circle cx="${q[0]}" cy="${q[1]}" r="${r * 1.4}" fill="${hot ? '#f26b1d' : '#1f7ae0'}" stroke="#fff" stroke-width="${r / 3}"/><text x="${q[0]}" y="${q[1] + r * .55}" font-size="${r * 1.5}" text-anchor="middle" fill="#fff" font-family="sans-serif">${esc(p.l || p.id)}</text>`; }).join('');
-  return `<svg viewBox="${-r * 6} ${-r * 6} ${V.w + r * 12} ${V.h + r * 12}" data-stage="${view}"><image href="${esc(V.img)}" width="${V.w}" height="${V.h}"/><rect width="${V.w}" height="${V.h}" fill="none" stroke="#c9d4df" stroke-dasharray="${r} ${r}" stroke-width="${r / 5}"/>${marks}</svg>`;
+  const rods = isCylB(d.behavior) && V.rod ? [['tip', 'ปลายก้าน'], ['body', 'ก้านออกจากกระบอก']].filter(([k]) => V.rod[k] != null).map(([k, l]) => `<line x1="${V.rod[k]}" y1="0" x2="${V.rod[k]}" y2="${V.h}" stroke="#f26b1d" stroke-width="${r / 3}" stroke-dasharray="${r} ${r / 2}"/><text x="${V.rod[k]}" y="${k === 'tip' ? -r * 1.5 : V.h + r * 3}" font-size="${r * 1.6}" text-anchor="middle" fill="#f26b1d" font-family="sans-serif">${l}</text>`).join('') : '';
+  return `<svg viewBox="${-r * 6} ${-r * 6} ${V.w + r * 12} ${V.h + r * 12}" data-stage="${view}"><image href="${esc(V.img)}" width="${V.w}" height="${V.h}"/><rect width="${V.w}" height="${V.h}" fill="none" stroke="#c9d4df" stroke-dasharray="${r} ${r}" stroke-width="${r / 5}"/>${rods}${marks}</svg>`;
 }
 function setPath(o, path, v) { const k = path.split('.'); let x = o; while (k.length > 1) { const a = k.shift(); x = x[a] = x[a] || {}; } x[k[0]] = v; }
 function bindEditor() {
@@ -164,6 +167,11 @@ function bindEditor() {
   ed.querySelectorAll('[data-stage]').forEach(s => s.addEventListener('click', e => {
     if (!placing || placing.view !== s.dataset.stage) return status('กดชื่อรูใต้รูปก่อน แล้วค่อยคลิกบนรูป', true);
     const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM().inverse());
+    if (placing.id.startsWith('@')) {
+      const V = d[placing.view], k = placing.id.slice(1); V.rod = V.rod || {}; V.rod[k] = Math.round(q.x); if (k === 'tip') V.rod.y = Math.round(q.y);
+      if (V.rod.tip != null && V.rod.body != null && placing.view === 'symbol') delete V.anim;   // ใช้ 2 จุดแทนค่าเคลื่อนไหวแบบเดิม
+      placing = k === 'tip' ? { view: placing.view, id: '@body' } : null; touch(); drawEditor(); return;
+    }
     const V = d[placing.view]; V.ports = V.ports || {}; const old = V.ports[placing.id];
     V.ports[placing.id] = [Math.round(q.x), Math.round(q.y), old?.[2] || guessDir(q, V)];
     const i = d.ports.findIndex(p => p.id === placing.id), nx = d.ports.slice(i + 1).find(p => !V.ports[p.id]);
@@ -176,14 +184,15 @@ function bindEditor() {
     status('กำลังประมวลผลรูป…');
     try { const r = await processImage(f, cut, view === 'symbol' ? 700 : 800); const V = d[view] = d[view] || {}; const sx = V.w ? r.w / V.w : 1, sy = V.h ? r.h / V.h : 1;
       if (V.ports && V.img) for (const k in V.ports) { V.ports[k][0] = Math.round(V.ports[k][0] * sx); V.ports[k][1] = Math.round(V.ports[k][1] * sy); }
-      Object.assign(V, { img: r.url, w: r.w, h: r.h }); if (view === 'symbol') delete V.anim; else { delete V.rod; delete V.button; delete V.handle; }
+      if (V.rod && V.img) { for (const k of ['tip', 'body', 'travel']) if (V.rod[k] != null) V.rod[k] = Math.round(V.rod[k] * sx); if (V.rod.y != null) V.rod.y = Math.round(V.rod.y * sy); }
+      Object.assign(V, { img: r.url, w: r.w, h: r.h }); if (view === 'symbol') delete V.anim; else { delete V.button; delete V.handle; }
       placing = d.ports[0] ? { view, id: d.ports[0].id } : null; touch(); drawEditor(); status('อัปโหลดรูปแล้ว ' + r.w + '×' + r.h + ' px ต่อไปคลิกวางตำแหน่งรูต่อบนรูป');
     } catch (e) { status('อ่านไฟล์รูปไม่ได้', true); }
   });
   ed.querySelectorAll('[data-json]').forEach(el => el.onchange = () => {
     let v = null; try { v = el.value.trim() ? JSON.parse(el.value) : null; } catch (e) { return status('JSON ไม่ถูกต้อง: ' + e.message, true); }
     if (el.dataset.json === 'symbol.anim') { if (v) d.symbol.anim = v; else delete d.symbol.anim; }
-    else { for (const k of ['button', 'handle', 'rod']) delete d.real[k]; Object.assign(d.real, v || {}); }
+    else { for (const k of ['button', 'handle']) delete d.real[k]; Object.assign(d.real, v || {}); }
     touch(); status('บันทึกค่าขั้นสูงแล้ว');
   });
   $('bDel').onclick = () => { if (!confirmInline($('bDel'), 'กดอีกครั้งเพื่อยืนยันการลบ')) return; DATA.devices = L().filter(x => x !== d); cur = null; touch(); drawEditor(); status('ลบอุปกรณ์แล้ว (ยังเป็นร่าง)'); };
@@ -228,6 +237,7 @@ function validate() {
     if (ids.has(d.id)) errs.push(`${n}: รหัสซ้ำ`); ids.add(d.id);
     if (!d.symbol?.img) errs.push(`${n}: ยังไม่มีรูปสัญลักษณ์`);
     if (!d.real?.img) errs.push(`${n}: ยังไม่มีรูปอุปกรณ์จริง`);
+    if (isCylB(d.behavior)) for (const v of ['symbol', 'real']) if (!(d[v]?.anim?.move) && (d[v]?.rod?.tip == null || d[v]?.rod?.body == null)) errs.push(`${n}: ยังไม่ได้ตั้งจุดก้านสูบบน${v === 'symbol' ? 'รูปสัญลักษณ์' : 'รูปอุปกรณ์จริง'} (ก้านจะไม่ยืด–หด)`);
     if (d.behavior !== 'none') for (const v of ['symbol', 'real']) { const miss = d.ports.filter(p => !d[v]?.ports?.[p.id]).map(p => p.id); if (miss.length) errs.push(`${n}: ยังไม่ได้วางรู ${miss.join(', ')} บน${v === 'symbol' ? 'รูปสัญลักษณ์' : 'รูปอุปกรณ์จริง'}`); }
   }
   return errs;
