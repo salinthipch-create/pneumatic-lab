@@ -127,7 +127,7 @@ function imgBox(view, title, d) {
   return `<div class="imgbox" data-view="${view}"><h4>${title}</h4>
   <div class="stage">${V.img ? stageSvg(view, d) : '<div class="empty">ยังไม่มีรูป</div>'}</div>
   <div class="pchips">${d.ports.map(p => { const q = V.ports?.[p.id]; return `<button data-place="${view}|${esc(p.id)}" class="${q ? 'set' : ''}" aria-pressed="${placing && placing.view === view && placing.id === p.id}">${esc(p.id)}${q ? ' · ' + DIRS[q[2]] : ''}</button>`; }).join('') || '<span class="note">ยังไม่มีรูต่อ</span>'}</div>
-  ${isCylB(d.behavior) ? `<p class="note"><b>ก้านสูบ:</b> ระบบหาจุดให้อัตโนมัติ ถ้าเส้นสีส้มไม่ตรง กดปุ่มแล้วคลิกบนรูปเพื่อแก้</p><div class="pchips rod"><button data-autorod="${view}">หาอัตโนมัติ</button>${[['@tip', 'ปลายก้านสูบ'], ['@body', 'จุดที่ก้านออกจากตัวกระบอก']].map(([id, l]) => `<button data-place="${view}|${id}" class="${V.rod?.[id.slice(1)] != null ? 'set' : ''}" aria-pressed="${placing && placing.view === view && placing.id === id}">${l}${V.rod?.[id.slice(1)] != null ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
+  ${isCylB(d.behavior) ? `<p class="note"><b>ก้านสูบ:</b> ระบบหาจุดให้อัตโนมัติ ถ้าเส้นสีส้มไม่ตรง กดปุ่มแล้วคลิกบนรูปเพื่อแก้</p>${placing && placing.view === view && placing.id.startsWith('@') ? `<p class="note" style="color:#c2410c"><b>คลิกบนรูปที่${placing.id === '@tip' ? 'ปลายก้านสูบ' : 'จุดที่ก้านออกจากตัวกระบอก'}</b></p>` : ''}<div class="pchips rod"><button data-autorod="${view}">หาอัตโนมัติ</button>${[['@tip', 'ปลายก้านสูบ'], ['@body', 'จุดที่ก้านออกจากตัวกระบอก']].map(([id, l]) => `<button data-place="${view}|${id}" class="${V.rod?.[id.slice(1)] != null ? 'set' : ''}" aria-pressed="${placing && placing.view === view && placing.id === id}">${l}${V.rod?.[id.slice(1)] != null ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
   <div class="irow">
     <label>อัปโหลดรูป<input type="file" accept="image/*" data-up="${view}"></label>
     <label class="check"><input type="checkbox" data-cut="${view}" ${isSym ? 'checked' : 'checked'}> ลบพื้นหลังสีขาว</label>
@@ -178,7 +178,7 @@ function bindEditor() {
     placing = nx ? { view: placing.view, id: nx.id } : placing; touch(); drawEditor();
   }));
   ed.querySelectorAll('[data-dir]').forEach(el => el.onchange = () => { const V = d[el.dataset.dir]; if (V.ports?.[placing.id]) { V.ports[placing.id][2] = el.value; touch(); drawEditor(); } });
-  ed.querySelectorAll('[data-autorod]').forEach(el => el.onclick = async () => { const v = el.dataset.autorod, V = d[v]; if (!V?.img) return status('ยังไม่มีรูป', true); const rr = await detectRod(V.img, V.w, V.h); if (!rr) return status('หาก้านสูบในรูปไม่เจอ ให้คลิกตั้งเอง 2 จุด', true); const { auto, ...p } = rr; V.rod = Object.assign({}, V.rod, p); if (v === 'symbol') delete V.anim; touch(); drawEditor(); status('ตั้งจุดก้านสูบอัตโนมัติแล้ว'); });
+  ed.querySelectorAll('[data-autorod]').forEach(el => el.onclick = async () => { const v = el.dataset.autorod, V = d[v]; if (!V?.img) return status('ยังไม่มีรูป', true); const rr = await detectRod(V.img, V.w, V.h); if (!rr) { placing = { view: v, id: '@tip' }; drawEditor(); return status('หาก้านสูบในรูปไม่เจอ ให้คลิกตั้งเอง 2 จุดบนรูป', true); } const { auto, ...p } = rr; V.rod = Object.assign({}, V.rod, p); if (v === 'symbol') delete V.anim; touch(); drawEditor(); status('ตั้งจุดก้านสูบอัตโนมัติแล้ว'); });
   ed.querySelectorAll('[data-num]').forEach(el => el.onchange = () => { setPath(d, el.dataset.num, +el.value); touch(); });
   ed.querySelectorAll('[data-up]').forEach(el => el.onchange = async () => {
     const f = el.files[0]; if (!f) return; const view = el.dataset.up, cut = ed.querySelector(`[data-cut="${view}"]`).checked;
@@ -242,19 +242,21 @@ async function detectRod(src, W, H) {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; const ink = transparent ? a[i + 3] > 60 : a[i] + a[i + 1] + a[i + 2] < 600; if (!ink) continue; if (top[x] < 0) top[x] = y; bot[x] = y; }
     const span = x => top[x] < 0 ? 0 : bot[x] - top[x] + 1; let max = 0; for (let x = 0; x < W; x++) max = Math.max(max, span(x));
     if (!max) return null;
-    const run = dir => { let x = dir > 0 ? 0 : W - 1; while (x >= 0 && x < W && !span(x)) x += dir; const s = x; while (x >= 0 && x < W && span(x) && span(x) < max * .5) x += dir; return [s, x - dir]; };
-    const L = run(1), R = run(-1), left = (L[1] - L[0]) >= (R[0] - R[1]);
-    let [s, e] = left ? L : [R[1], R[0]]; if (e - s < W * .04) return null;
-    // ก้านสูบ = ช่วงที่ความสูงคงที่ยาวที่สุด (แยกจากหัวก้านหรือน็อตที่หนากว่า)
-    let best = null, cur = null, ref = 0;
-    for (let x = s; x <= e + 1; x++) {
-      const v = x <= e ? span(x) : 0, ok = v >= max * .04 && cur && Math.abs(v - ref) <= Math.max(2, ref * .12);
-      if (ok) { cur[1] = x; continue; }
-      if (cur && (!best || cur[1] - cur[0] > best[1] - best[0])) best = cur;
-      cur = v >= max * .04 ? [x, x] : null; ref = v;
+    // ก้านสูบ = ช่วงที่บางและความสูงคงที่ ยาวที่สุด อยู่ใกล้ปลายด้านซ้ายหรือขวา (หัวก้านจะหนาหรือบางก็ได้)
+    const lim = max * .5, minLen = Math.max(3, Math.round(W * .012)), segs = [];
+    let cur = null, ref = 0;
+    for (let x = 0; x <= W; x++) {
+      const v = x < W ? span(x) : 0, ok = v >= max * .04 && v <= lim;
+      if (ok && cur && Math.abs(v - ref) <= Math.max(2, ref * .12)) { cur[1] = x; continue; }
+      if (cur && cur[1] - cur[0] + 1 >= minLen) segs.push(cur);
+      cur = ok ? [x, x] : null; ref = v;
     }
-
-    if (!best || best[1] - best[0] < 3) return null;
+    const cand = segs.filter(g => g[1] < W * .45 || g[0] > W * .55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+    if (!cand.length) return null;
+    const left = (cand[0][0] + cand[0][1]) / 2 < W / 2, longest = cand[0][1] - cand[0][0];
+    // ฝั่งเดียวกัน เลือกช่วงที่อยู่ติดตัวกระบอกที่สุด (ก้านอยู่ระหว่างตัวกระบอกกับหัวก้าน)
+    const side = cand.filter(g => ((g[0] + g[1]) / 2 < W / 2) === left && g[1] - g[0] >= longest * .4);
+    const best = side.sort((a, b) => left ? b[1] - a[1] : a[0] - b[0])[0];
     let ys = 0; for (let x = best[0]; x <= best[1]; x++) ys += (top[x] + bot[x]) / 2;
     const y = Math.round(ys / (best[1] - best[0] + 1));
     return left ? { tip: best[0], body: best[1], y, auto: true } : { tip: best[1], body: best[0], y, auto: true };
