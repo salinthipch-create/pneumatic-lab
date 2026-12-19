@@ -509,7 +509,42 @@ function showView() {
   if (v === 'lab') requestAnimationFrame(fit);
 }
 
+/* หาตำแหน่งก้านสูบจากรูปอัตโนมัติ: ดูความสูงของภาพในแต่ละคอลัมน์ ก้านสูบคือช่วงที่บางที่สุดที่ติดขอบซ้ายหรือขวา */
+async function detectRod(src, W, H) {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+    const a = g.getImageData(0, 0, W, H).data; let clear = 0;
+    for (let i = 3; i < a.length; i += 4) if (a[i] < 20) clear++;
+    const transparent = clear > W * H * .1;
+    const top = new Int32Array(W).fill(-1), bot = new Int32Array(W).fill(-1);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; const ink = transparent ? a[i + 3] > 60 : a[i] + a[i + 1] + a[i + 2] < 600; if (!ink) continue; if (top[x] < 0) top[x] = y; bot[x] = y; }
+    const span = x => top[x] < 0 ? 0 : bot[x] - top[x] + 1; let max = 0; for (let x = 0; x < W; x++) max = Math.max(max, span(x));
+    if (!max) return null;
+    const run = dir => { let x = dir > 0 ? 0 : W - 1; while (x >= 0 && x < W && !span(x)) x += dir; const s = x; while (x >= 0 && x < W && span(x) && span(x) < max * .5) x += dir; return [s, x - dir]; };
+    const L = run(1), R = run(-1), left = (L[1] - L[0]) >= (R[0] - R[1]);
+    let [s, e] = left ? L : [R[1], R[0]]; if (e - s < W * .04) return null;
+    // ก้านสูบ = ช่วงที่ความสูงคงที่ยาวที่สุด (แยกจากหัวก้านหรือน็อตที่หนากว่า)
+    let best = null, cur = null, ref = 0;
+    for (let x = s; x <= e + 1; x++) {
+      const v = x <= e ? span(x) : 0, ok = v >= max * .04 && cur && Math.abs(v - ref) <= Math.max(2, ref * .12);
+      if (ok) { cur[1] = x; continue; }
+      if (cur && (!best || cur[1] - cur[0] > best[1] - best[0])) best = cur;
+      cur = v >= max * .04 ? [x, x] : null; ref = v;
+    }
+
+    if (!best || best[1] - best[0] < 3) return null;
+    let ys = 0; for (let x = best[0]; x <= best[1]; x++) ys += (top[x] + bot[x]) / 2;
+    const y = Math.round(ys / (best[1] - best[0] + 1));
+    return left ? { tip: best[0], body: best[1], y, auto: true } : { tip: best[1], body: best[0], y, auto: true };
+  } catch (e) { return null; }
+}
+
 /* ---------- start ---------- */
+await Promise.all(LAB.filter(isCyl).flatMap(t => ['symbol', 'real'].map(async v => {
+  const V = DEV[t][v]; if (!V || !V.img || (V.rod && V.rod.tip != null && V.rod.body != null) || (v === 'symbol' && useMove(t))) return;
+  const r = await detectRod(V.img, V.w, V.h); if (r) V.rod = Object.assign({}, V.rod, r);
+})));
 defs();
 let m0 = 'sym'; try { m0 = localStorage.getItem('pn-mode') || 'sym'; } catch (e) {}
 setMode(m0);
