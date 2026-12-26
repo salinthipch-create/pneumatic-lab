@@ -49,7 +49,8 @@ function spot(t, view, id, i) {               // port position in image pixels, 
 function rodOf(t, view) {
   const V = DEV[t][view], r = V && V.rod;
   if (!isCyl(t) || !r || r.tip == null || r.body == null || r.tip === r.body) return null;
-  return { tip: r.tip, body: r.body, y: r.y ?? V.h / 2, left: r.tip < r.body, travel: view === 'real' ? RD : (r.travel || Math.round(V.w * .3)) };
+  const cs = view === 'symbol' && r.cs;
+  return { tip: r.tip, body: r.body, y: r.y ?? V.h / 2, left: r.tip < r.body, cs, travel: view === 'real' ? RD : cs ? Math.max(0, cs.left ? -cs.s1 : cs.s1) : (r.travel || Math.round(V.w * .3)) };
 }
 const useMove = t => { const a = DEV[t].symbol.anim; return isCyl(t) && a && a.move; };
 function rgeo(t) { const R = DEV[t].real, k = (R.width || 160) / R.w, r = rodOf(t, 'real'), o = r && r.left ? RD : 0; return { k, o, w: R.w * k + (r ? RD : 0), h: TOP + R.h * k + 24 }; }
@@ -80,6 +81,11 @@ function defs() {
   for (const t of LAB) {
     const S = DEV[t].symbol, R = DEV[t].real, a = S.anim || {};
     d += `<image id="sy-${t}" href="${esc(S.img)}" width="${S.w}" height="${S.h}"/><image id="re-${t}" href="${esc(R.img)}" width="${R.w}" height="${R.h}"/>`;
+    const cs = S.rod && S.rod.cs && !(a.move && isCyl(t));
+    if (cs) {                                  // ช่องในกระบอก (ลูกสูบ+ก้าน) เลื่อน ผนังกระบอกอยู่กับที่
+      const c = S.rod.cs, hole = c.left ? [0, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w, c.y1 - 1], view = c.left ? [-4000, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w + 4000, c.y1 - 1], wall = [c.bw - 2, c.y0 + 2, c.bw + 3, c.y1 - 1];
+      d += `<mask id="mc-${t}" maskUnits="userSpaceOnUse" x="0" y="0" width="${S.w}" height="${S.h}"><rect width="${S.w}" height="${S.h}" fill="#fff"/>${rect(hole).replace('/>', ' fill="#000"/>')}</mask><clipPath id="cm-${t}">${rect(view)}</clipPath><mask id="mi-${t}" maskUnits="userSpaceOnUse" x="-4000" y="0" width="${S.w + 8000}" height="${S.h}">${rect(hole).replace('/>', ' fill="#fff"/>')}${[[c.bw - 2, c.y0, c.bw + 3, (c.r0 ?? c.y0) - 1], [c.bw - 2, (c.r0 ?? c.y0) + 3, c.bw + 3, (c.r1 ?? c.y1) - 2], [c.bw - 2, (c.r1 ?? c.y1) + 2, c.bw + 3, c.y1 + 1]].filter(r => r[3] > r[1]).map(r => rect(r).replace('/>', ' fill="#000"/>')).join('')}</mask><clipPath id="cw-${t}">${rect(wall)}</clipPath>`;
+    }
     const mv = a.band ? [a.band] : (a.move || []);
     if (!mv.length) continue;
     const holes = mv.concat(a.squeeze ? [a.squeeze] : [], a.cover ? [a.cover] : []).map(r => rect(r).replace('/>', ' fill="#000"/>')).join('');
@@ -180,6 +186,10 @@ function symImg(c) {
     return g;
   }
   const rd = isCyl(t) && rodOf(t, 'symbol');
+  if (rd && rd.cs) {                          // ลูกสูบและก้านเลื่อนพร้อมกัน ผนังกระบอกอยู่กับที่
+    const cc = rd.cs, s = cc.s0 + (cc.s1 - cc.s0) * c.pos;
+    return `<g transform="translate(${symOff(t)},0)"><use href="#sy-${t}" mask="url(#mc-${t})"/><g clip-path="url(#cm-${t})"><g transform="translate(${s},0)"><use href="#sy-${t}" mask="url(#mi-${t})"/></g></g><g clip-path="url(#cw-${t})"><use href="#sy-${t}"/></g></g>`;
+  }
   if (rd) {                                   // ยืดก้านสูบจากจุด 2 จุดที่ตั้งไว้
     const d = rd.travel * c.pos, H = S.h, W = S.w;
     const sl = (sx, sw, X, w) => `<svg x="${X}" y="0" width="${Math.max(0, w)}" height="${H}" viewBox="${sx} 0 ${sw} ${H}" preserveAspectRatio="none"><use href="#sy-${t}"/></svg>`;
@@ -250,6 +260,7 @@ function rodEnd(cy, p) {
   const e = p === 'a1' ? 1 : 0, o = P0(cy);
   if (mode === 'sym') {
     const S = DEV[cy.type].symbol, a = S.anim || {}, s = sgeo(cy.type).s, rd = !useMove(cy.type) && rodOf(cy.type, 'symbol');
+    if (rd && rd.cs) return { x: o.x + (symOff(cy.type) + rd.tip + rd.cs.s0 + (rd.cs.s1 - rd.cs.s0) * e) * s, y: o.y + rd.y * s };
     if (rd) return { x: o.x + (symOff(cy.type) + rd.tip + (rd.left ? -1 : 1) * e * rd.travel) * s, y: o.y + rd.y * s };
     return { x: o.x + ((a.rodEnd ?? S.w) + e * (a.dmax || 0)) * s, y: o.y + (a.rodY ?? S.h / 2) * s };
   }
@@ -510,7 +521,7 @@ function showView() {
 }
 
 /* หาตำแหน่งก้านสูบจากรูปอัตโนมัติ: ดูความสูงของภาพในแต่ละคอลัมน์ ก้านสูบคือช่วงที่บางที่สุดที่ติดขอบซ้ายหรือขวา */
-async function detectRod(src, W, H) {
+async function detectRod(src, W, H, check) {
   try {
     const img = new Image(); img.src = src; await img.decode();
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H);
@@ -521,6 +532,11 @@ async function detectRod(src, W, H) {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; const ink = transparent ? a[i + 3] > 60 : a[i] + a[i + 1] + a[i + 2] < 600; if (!ink) continue; if (top[x] < 0) top[x] = y; bot[x] = y; }
     const span = x => top[x] < 0 ? 0 : bot[x] - top[x] + 1; let max = 0; for (let x = 0; x < W; x++) max = Math.max(max, span(x));
     if (!max) return null;
+    if (check) {                     // จุดที่บันทึกไว้อยู่บนก้าน (ส่วนที่บาง) จริงไหม
+      const lo = Math.max(0, Math.min(check.tip, check.body)), hi = Math.min(W - 1, Math.max(check.tip, check.body)); let m = 0, n = 0;
+      for (let x = lo; x <= hi; x++) { m += span(x); n++; }
+      if (n && m / n > 0 && m / n <= max * .55) return { ok: true };
+    }
     // ก้านสูบ = ช่วงที่บางและความสูงคงที่ ยาวที่สุด อยู่ใกล้ปลายด้านซ้ายหรือขวา (หัวก้านจะหนาหรือบางก็ได้)
     const lim = max * .5, minLen = Math.max(3, Math.round(W * .012)), segs = [];
     let cur = null, ref = 0;
@@ -530,7 +546,7 @@ async function detectRod(src, W, H) {
       if (cur && cur[1] - cur[0] + 1 >= minLen) segs.push(cur);
       cur = ok ? [x, x] : null; ref = v;
     }
-    const cand = segs.filter(g => g[1] < W * .45 || g[0] > W * .55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+    const cand = segs.filter(g => g[0] <= W * .25 || g[1] >= W * .75).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
     if (!cand.length) return null;
     const left = (cand[0][0] + cand[0][1]) / 2 < W / 2, longest = cand[0][1] - cand[0][0];
     // ฝั่งเดียวกัน เลือกช่วงที่อยู่ติดตัวกระบอกที่สุด (ก้านอยู่ระหว่างตัวกระบอกกับหัวก้าน)
@@ -542,10 +558,50 @@ async function detectRod(src, W, H) {
   } catch (e) { return null; }
 }
 
+/* หาผนังกระบอกและลูกสูบในรูปสัญลักษณ์ เพื่อให้ลูกสูบกับก้านเลื่อนพร้อมกัน โดยผนังกระบอกอยู่กับที่ */
+async function analyzeCyl(src, W, H, rod) {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+    const a = g.getImageData(0, 0, W, H).data; let clear = 0;
+    for (let i = 3; i < a.length; i += 4) if (a[i] < 20) clear++;
+    const tr = clear > W * H * .1, ink = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return tr ? a[i + 3] > 60 : a[i] + a[i + 1] + a[i + 2] < 600; };
+    const left = rod.tip < rod.body, bw = Math.round(rod.body), dir = left ? 1 : -1;
+    // ผนังบน–ล่าง: มองแนวตั้งในกระบอก ใกล้ผนังด้านที่ก้านออก
+    let y0 = -1, y1 = -1; const px = bw + dir * 4;
+    for (let y = 0; y < H; y++) if (ink(px, y)) { if (y0 < 0) y0 = y; y1 = y; }
+    if (y0 < 0 || y1 - y0 < 8) return null;
+    const near = (x, y) => ink(x, y) || ink(x, y - 1) || ink(x, y + 1);
+    let cap = null; const full = [];
+    for (let x = bw + dir * 2; x >= 0 && x < W; x += dir) {
+      if (!near(x, y0) || !near(x, y1)) { cap = x - dir; break; }
+      let c = 0; for (let y = y0 + 2; y <= y1 - 2; y++) if (ink(x, y)) c++;
+      if (c >= (y1 - y0 - 3) * .8) full.push(x);
+    }
+    if (cap == null) cap = left ? W - 1 : 0;
+    const pis = full.filter(x => Math.abs(x - cap) > 3 && Math.abs(x - bw) > 3);
+    const inner = Math.abs(cap - bw);
+    if (inner < 12) return null;
+    let s0, s1;
+    if (pis.length) {
+      const p0 = Math.min(...pis), p1 = Math.max(...pis);
+      // ตอนหดสุด ลูกสูบชิดผนังท้าย ตอนยื่นสุด ลูกสูบชิดผนังด้านก้าน
+      if (left) { s0 = Math.max(0, (cap - 3) - p1); s1 = (bw + 3) - p0; } else { s0 = Math.min(0, (cap + 3) - p0); s1 = (bw - 3) - p1; }
+    } else { s0 = 0; s1 = dir * -1 * Math.round(inner * .6); }
+    if (Math.abs(s1 - s0) < 6) return null;
+    let r0 = -1, r1 = -1; const ox = bw - dir * 6;            // แนวก้านตรงที่ออกจากกระบอก
+    for (let y = y0 + 1; y < y1; y++) if (ink(ox, y)) { if (r0 < 0) r0 = y; r1 = y; }
+    if (r0 < 0) { r0 = r1 = Math.round(rod.y ?? (y0 + y1) / 2); }
+    return { y0, y1, cap, bw, s0, s1, left, r0, r1 };
+  } catch (e) { return null; }
+}
 /* ---------- start ---------- */
 await Promise.all(LAB.filter(isCyl).flatMap(t => ['symbol', 'real'].map(async v => {
-  const V = DEV[t][v]; if (!V || !V.img || (V.rod && V.rod.tip != null && V.rod.body != null) || (v === 'symbol' && useMove(t))) return;
-  const r = await detectRod(V.img, V.w, V.h); if (r) V.rod = Object.assign({}, V.rod, r);
+  const V = DEV[t][v]; if (!V || !V.img || (v === 'symbol' && useMove(t))) return;
+  const has = V.rod && V.rod.tip != null && V.rod.body != null;
+  const r = await detectRod(V.img, V.w, V.h, has ? V.rod : null);
+  if (r && !r.ok) V.rod = Object.assign({}, V.rod, r);   // ไม่มีจุด หรือจุดเดิมไม่ได้อยู่บนก้าน → ใช้จุดที่หาใหม่
+  if (v === 'symbol' && V.rod && V.rod.tip != null) { const cs = await analyzeCyl(V.img, V.w, V.h, V.rod); if (cs) V.rod.cs = cs; }
 })));
 defs();
 let m0 = 'sym'; try { m0 = localStorage.getItem('pn-mode') || 'sym'; } catch (e) {}

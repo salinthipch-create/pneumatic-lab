@@ -73,6 +73,7 @@ $('devList').addEventListener('click', e => {
   const mv = e.target.closest('[data-mv]');
   if (mv) { const j = i + +mv.dataset.mv; if (j < 0 || j >= L().length) return; [L()[i], L()[j]] = [L()[j], L()[i]]; touch(); return; }
   cur = L()[i]; placing = null; drawEditor(); drawList();
+  if (isCylB(cur.behavior)) for (const v of ['symbol', 'real']) { const V = cur[v]; if (V?.img && V.rod?.tip != null && V.rod?.body != null) detectRod(V.img, V.w, V.h, V.rod).then(r => { if (r && !r.ok) status(`จุดก้านสูบบน${v === 'symbol' ? 'รูปสัญลักษณ์' : 'รูปอุปกรณ์จริง'}ไม่ได้อยู่บนก้าน กด “หาอัตโนมัติ” ใต้รูปนั้นเพื่อแก้`, true); }); }
 });
 $('bAdd').onclick = () => {
   let n = 1; while (L().some(d => d.id === 'device' + n)) n++;
@@ -168,7 +169,10 @@ function bindEditor() {
     if (!placing || placing.view !== s.dataset.stage) return status('กดชื่อรูใต้รูปก่อน แล้วค่อยคลิกบนรูป', true);
     const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM().inverse());
     if (placing.id.startsWith('@')) {
-      const V = d[placing.view], k = placing.id.slice(1); V.rod = V.rod || {}; V.rod[k] = Math.round(q.x); if (k === 'tip') V.rod.y = Math.round(q.y);
+      const V = d[placing.view], k = placing.id.slice(1);
+      if (q.x < 0 || q.x > V.w || q.y < 0 || q.y > V.h) return status('คลิกให้อยู่บนตัวรูป (ห้ามคลิกนอกกรอบรูป)', true);
+      V.rod = V.rod || {}; V.rod[k] = Math.round(q.x); if (k === 'tip') V.rod.y = Math.round(q.y);
+      if (k === 'body' && V.rod.tip != null) detectRod(V.img, V.w, V.h, V.rod).then(r => { if (r && !r.ok) status('สองจุดนี้ไม่ได้อยู่บนก้านสูบ: ให้คลิก “ปลายก้าน” ตรงที่ก้านเงินต่อกับหัวก้าน และ “จุดที่ก้านออกจากตัวกระบอก” ตรงที่ก้านโผล่ออกจากตัวกระบอก ทั้งสองจุดอยู่บนก้านเงินเส้นเดียวกัน หรือกด “หาอัตโนมัติ”', true); else status('ตั้งจุดก้านสูบแล้ว'); });
       if (V.rod.tip != null && V.rod.body != null && placing.view === 'symbol') delete V.anim;   // ใช้ 2 จุดแทนค่าเคลื่อนไหวแบบเดิม
       placing = k === 'tip' ? { view: placing.view, id: '@body' } : null; touch(); drawEditor(); return;
     }
@@ -231,7 +235,7 @@ async function processImage(file, cut, max) {
 function toUrl(cv) { const u = cv.toDataURL('image/webp', .85); return u.startsWith('data:image/webp') ? u : cv.toDataURL('image/png'); }
 
 /* หาตำแหน่งก้านสูบจากรูปอัตโนมัติ: ดูความสูงของภาพในแต่ละคอลัมน์ ก้านสูบคือช่วงที่บางที่สุดที่ติดขอบซ้ายหรือขวา */
-async function detectRod(src, W, H) {
+async function detectRod(src, W, H, check) {
   try {
     const img = new Image(); img.src = src; await img.decode();
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H);
@@ -242,6 +246,11 @@ async function detectRod(src, W, H) {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; const ink = transparent ? a[i + 3] > 60 : a[i] + a[i + 1] + a[i + 2] < 600; if (!ink) continue; if (top[x] < 0) top[x] = y; bot[x] = y; }
     const span = x => top[x] < 0 ? 0 : bot[x] - top[x] + 1; let max = 0; for (let x = 0; x < W; x++) max = Math.max(max, span(x));
     if (!max) return null;
+    if (check) {                     // จุดที่บันทึกไว้อยู่บนก้าน (ส่วนที่บาง) จริงไหม
+      const lo = Math.max(0, Math.min(check.tip, check.body)), hi = Math.min(W - 1, Math.max(check.tip, check.body)); let m = 0, n = 0;
+      for (let x = lo; x <= hi; x++) { m += span(x); n++; }
+      if (n && m / n > 0 && m / n <= max * .55) return { ok: true };
+    }
     // ก้านสูบ = ช่วงที่บางและความสูงคงที่ ยาวที่สุด อยู่ใกล้ปลายด้านซ้ายหรือขวา (หัวก้านจะหนาหรือบางก็ได้)
     const lim = max * .5, minLen = Math.max(3, Math.round(W * .012)), segs = [];
     let cur = null, ref = 0;
@@ -251,7 +260,7 @@ async function detectRod(src, W, H) {
       if (cur && cur[1] - cur[0] + 1 >= minLen) segs.push(cur);
       cur = ok ? [x, x] : null; ref = v;
     }
-    const cand = segs.filter(g => g[1] < W * .45 || g[0] > W * .55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+    const cand = segs.filter(g => g[0] <= W * .25 || g[1] >= W * .75).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
     if (!cand.length) return null;
     const left = (cand[0][0] + cand[0][1]) / 2 < W / 2, longest = cand[0][1] - cand[0][0];
     // ฝั่งเดียวกัน เลือกช่วงที่อยู่ติดตัวกระบอกที่สุด (ก้านอยู่ระหว่างตัวกระบอกกับหัวก้าน)
