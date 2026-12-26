@@ -249,7 +249,9 @@ async function detectRod(src, W, H, check) {
     if (check) {                     // จุดที่บันทึกไว้อยู่บนก้าน (ส่วนที่บาง) จริงไหม
       const lo = Math.max(0, Math.min(check.tip, check.body)), hi = Math.min(W - 1, Math.max(check.tip, check.body)); let m = 0, n = 0;
       for (let x = lo; x <= hi; x++) { m += span(x); n++; }
-      if (n && m / n > 0 && m / n <= max * .55) return { ok: true };
+      let lo2 = Infinity, hi2 = 0; for (let x = lo; x <= hi; x++) { lo2 = Math.min(lo2, span(x)); hi2 = Math.max(hi2, span(x)); }
+      if (check.synth && n && m / n > 0 && m / n <= max * .6) return { ok: true };
+      if (n && m / n > 0 && m / n <= max * .55 && (hi2 - lo2) <= Math.max(4, m / n * .35)) return { ok: true };
     }
     // ก้านสูบ = ช่วงที่บางและความสูงคงที่ ยาวที่สุด อยู่ใกล้ปลายด้านซ้ายหรือขวา (หัวก้านจะหนาหรือบางก็ได้)
     const lim = max * .5, minLen = Math.max(3, Math.round(W * .012)), segs = [];
@@ -261,14 +263,26 @@ async function detectRod(src, W, H, check) {
       cur = ok ? [x, x] : null; ref = v;
     }
     const cand = segs.filter(g => g[0] <= W * .25 || g[1] >= W * .75).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
-    if (!cand.length) return null;
+    if (!cand.length) {
+      // ไม่มีก้านให้เห็น (หัวก้านติดตัวกระบอก): หาคอคอดใกล้ปลาย แล้วให้ระบบวาดก้านเงินเติมเอง
+      let pick = null;
+      for (const side of [1, -1]) {
+        const xs = side > 0 ? [0, Math.round(W * .35)] : [Math.round(W * .65), W - 1];
+        let mx = null; for (let x = xs[0]; x <= xs[1]; x++) { const v = span(x); if (v < max * .15) continue; if (mx == null || v < span(mx)) mx = x; }
+        if (mx == null || span(mx) > max * .6) continue;
+        const inner = mx + (side > 0 ? 30 : -30); if (inner < 0 || inner >= W || span(inner) < max * .8) continue;
+        if (!pick || span(mx) < span(pick.x)) pick = { x: mx, left: side > 0 };
+      }
+      if (!pick) return null;
+      return { tip: pick.x, body: pick.x, y: Math.round((top[pick.x] + bot[pick.x]) / 2), thick: span(pick.x), synth: true, side: pick.left ? 'l' : 'r', auto: true };
+    }
     const left = (cand[0][0] + cand[0][1]) / 2 < W / 2, longest = cand[0][1] - cand[0][0];
     // ฝั่งเดียวกัน เลือกช่วงที่อยู่ติดตัวกระบอกที่สุด (ก้านอยู่ระหว่างตัวกระบอกกับหัวก้าน)
     const side = cand.filter(g => ((g[0] + g[1]) / 2 < W / 2) === left && g[1] - g[0] >= longest * .4);
     const best = side.sort((a, b) => left ? b[1] - a[1] : a[0] - b[0])[0];
     let ys = 0; for (let x = best[0]; x <= best[1]; x++) ys += (top[x] + bot[x]) / 2;
     const y = Math.round(ys / (best[1] - best[0] + 1));
-    return left ? { tip: best[0], body: best[1], y, auto: true } : { tip: best[1], body: best[0], y, auto: true };
+    return left ? { tip: best[0], body: best[1], y, auto: true, synth: false } : { tip: best[1], body: best[0], y, auto: true, synth: false };
   } catch (e) { return null; }
 }
 

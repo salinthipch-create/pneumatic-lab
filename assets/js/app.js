@@ -48,9 +48,9 @@ function spot(t, view, id, i) {               // port position in image pixels, 
    ถ้า tip < body ก้านยื่นไปทางซ้าย ถ้า tip > body ก้านยื่นไปทางขวา ใช้ได้กับรูปกระบอกสูบทุกแบบ */
 function rodOf(t, view) {
   const V = DEV[t][view], r = V && V.rod;
-  if (!isCyl(t) || !r || r.tip == null || r.body == null || r.tip === r.body) return null;
+  if (!isCyl(t) || !r || r.tip == null || r.body == null || (r.tip === r.body && !r.synth)) return null;
   const cs = view === 'symbol' && r.cs;
-  return { tip: r.tip, body: r.body, y: r.y ?? V.h / 2, left: r.tip < r.body, cs, travel: view === 'real' ? RD : cs ? Math.max(0, cs.left ? -cs.s1 : cs.s1) : (r.travel || Math.round(V.w * .3)) };
+  return { tip: r.tip, body: r.body, y: r.y ?? V.h / 2, left: r.synth ? r.side === 'l' : r.tip < r.body, synth: !!r.synth, thick: r.thick || V.h * .25, cs, travel: view === 'real' ? RD : cs ? Math.max(0, cs.left ? -cs.s1 : cs.s1) : (r.travel || Math.round(V.w * .3)) };
 }
 const useMove = t => { const a = DEV[t].symbol.anim; return isCyl(t) && a && a.move; };
 function rgeo(t) { const R = DEV[t].real, k = (R.width || 160) / R.w, r = rodOf(t, 'real'), o = r && r.left ? RD : 0; return { k, o, w: R.w * k + (r ? RD : 0), h: TOP + R.h * k + 24 }; }
@@ -92,6 +92,7 @@ function defs() {
     d += `<mask id="ms-${t}" maskUnits="userSpaceOnUse" x="0" y="0" width="${S.w}" height="${S.h}"><rect width="${S.w}" height="${S.h}" fill="#fff"/>${holes}</mask>`;
     mv.forEach((r, i) => { d += `<clipPath id="cl-${t}-${i}">${rect(r)}</clipPath>`; });
   }
+  d += '<linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d969e"/><stop offset=".35" stop-color="#f3f5f7"/><stop offset=".6" stop-color="#c9cfd5"/><stop offset="1" stop-color="#7d868e"/></linearGradient>';
   $('defs').insertAdjacentHTML('beforeend', d);
 }
 
@@ -237,6 +238,12 @@ function realArt(c) {
   if (rd) {
     const h = R.h * k, d = RD * c.pos, o = g.o;
     const sl = (sx, sw, X, W) => `<svg x="${X}" y="${TOP}" width="${Math.max(0, W)}" height="${h}" viewBox="${sx} 0 ${sw} ${R.h}" preserveAspectRatio="none"><use href="#re-${t}"/></svg>`;
+    if (rd.synth) {                            // วาดก้านเงินระหว่างตัวกระบอกกับหัวก้าน แล้วเลื่อนหัวก้านออก
+      const th = rd.thick * .8 * k, ry = TOP + rd.y * k - th / 2, x0 = o + rd.tip * k;
+      const bar = (x, w) => w > 0.5 ? `<rect x="${x}" y="${ry}" width="${w}" height="${th}" fill="url(#chrome)" stroke="#6b737b" stroke-width=".6"/>` : '';
+      if (rd.left) return sl(rd.tip, R.w - rd.tip, x0, (R.w - rd.tip) * k) + bar(x0 - d, d + 1) + sl(0, rd.tip, o - d, rd.tip * k);
+      return sl(0, rd.tip, 0, rd.tip * k) + bar(x0 - 1, d + 1) + sl(rd.tip, R.w - rd.tip, x0 + d, (R.w - rd.tip) * k);
+    }
     if (rd.left) return sl(rd.body, R.w - rd.body, o + rd.body * k, (R.w - rd.body) * k) + sl(rd.tip, rd.body - rd.tip, o - d + rd.tip * k - .6, d + (rd.body - rd.tip) * k + 1.2) + sl(0, rd.tip, o - d, rd.tip * k);
     return sl(0, rd.body, 0, rd.body * k) + sl(rd.body, rd.tip - rd.body, rd.body * k - .6, d + (rd.tip - rd.body) * k + 1.2) + sl(rd.tip, R.w - rd.tip, rd.tip * k + d, (R.w - rd.tip) * k);
   }
@@ -556,7 +563,9 @@ async function detectRod(src, W, H, check) {
     if (check) {                     // จุดที่บันทึกไว้อยู่บนก้าน (ส่วนที่บาง) จริงไหม
       const lo = Math.max(0, Math.min(check.tip, check.body)), hi = Math.min(W - 1, Math.max(check.tip, check.body)); let m = 0, n = 0;
       for (let x = lo; x <= hi; x++) { m += span(x); n++; }
-      if (n && m / n > 0 && m / n <= max * .55) return { ok: true };
+      let lo2 = Infinity, hi2 = 0; for (let x = lo; x <= hi; x++) { lo2 = Math.min(lo2, span(x)); hi2 = Math.max(hi2, span(x)); }
+      if (check.synth && n && m / n > 0 && m / n <= max * .6) return { ok: true };
+      if (n && m / n > 0 && m / n <= max * .55 && (hi2 - lo2) <= Math.max(4, m / n * .35)) return { ok: true };
     }
     // ก้านสูบ = ช่วงที่บางและความสูงคงที่ ยาวที่สุด อยู่ใกล้ปลายด้านซ้ายหรือขวา (หัวก้านจะหนาหรือบางก็ได้)
     const lim = max * .5, minLen = Math.max(3, Math.round(W * .012)), segs = [];
@@ -568,14 +577,26 @@ async function detectRod(src, W, H, check) {
       cur = ok ? [x, x] : null; ref = v;
     }
     const cand = segs.filter(g => g[0] <= W * .25 || g[1] >= W * .75).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
-    if (!cand.length) return null;
+    if (!cand.length) {
+      // ไม่มีก้านให้เห็น (หัวก้านติดตัวกระบอก): หาคอคอดใกล้ปลาย แล้วให้ระบบวาดก้านเงินเติมเอง
+      let pick = null;
+      for (const side of [1, -1]) {
+        const xs = side > 0 ? [0, Math.round(W * .35)] : [Math.round(W * .65), W - 1];
+        let mx = null; for (let x = xs[0]; x <= xs[1]; x++) { const v = span(x); if (v < max * .15) continue; if (mx == null || v < span(mx)) mx = x; }
+        if (mx == null || span(mx) > max * .6) continue;
+        const inner = mx + (side > 0 ? 30 : -30); if (inner < 0 || inner >= W || span(inner) < max * .8) continue;
+        if (!pick || span(mx) < span(pick.x)) pick = { x: mx, left: side > 0 };
+      }
+      if (!pick) return null;
+      return { tip: pick.x, body: pick.x, y: Math.round((top[pick.x] + bot[pick.x]) / 2), thick: span(pick.x), synth: true, side: pick.left ? 'l' : 'r', auto: true };
+    }
     const left = (cand[0][0] + cand[0][1]) / 2 < W / 2, longest = cand[0][1] - cand[0][0];
     // ฝั่งเดียวกัน เลือกช่วงที่อยู่ติดตัวกระบอกที่สุด (ก้านอยู่ระหว่างตัวกระบอกกับหัวก้าน)
     const side = cand.filter(g => ((g[0] + g[1]) / 2 < W / 2) === left && g[1] - g[0] >= longest * .4);
     const best = side.sort((a, b) => left ? b[1] - a[1] : a[0] - b[0])[0];
     let ys = 0; for (let x = best[0]; x <= best[1]; x++) ys += (top[x] + bot[x]) / 2;
     const y = Math.round(ys / (best[1] - best[0] + 1));
-    return left ? { tip: best[0], body: best[1], y, auto: true } : { tip: best[1], body: best[0], y, auto: true };
+    return left ? { tip: best[0], body: best[1], y, auto: true, synth: false } : { tip: best[1], body: best[0], y, auto: true, synth: false };
   } catch (e) { return null; }
 }
 
