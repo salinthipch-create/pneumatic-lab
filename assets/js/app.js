@@ -83,8 +83,8 @@ function defs() {
     d += `<image id="sy-${t}" href="${esc(S.img)}" width="${S.w}" height="${S.h}"/><image id="re-${t}" href="${esc(R.img)}" width="${R.w}" height="${R.h}"/>`;
     const cs = S.rod && S.rod.cs && !(a.move && isCyl(t));
     if (cs) {                                  // ช่องในกระบอก (ลูกสูบ+ก้าน) เลื่อน ผนังกระบอกอยู่กับที่
-      const c = S.rod.cs, hole = c.left ? [0, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w, c.y1 - 1], view = c.left ? [-4000, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w + 4000, c.y1 - 1], wall = [c.bw - 2, c.y0 + 2, c.bw + 3, c.y1 - 1];
-      d += `<mask id="mc-${t}" maskUnits="userSpaceOnUse" x="0" y="0" width="${S.w}" height="${S.h}"><rect width="${S.w}" height="${S.h}" fill="#fff"/>${rect(hole).replace('/>', ' fill="#000"/>')}</mask><clipPath id="cm-${t}">${rect(view)}</clipPath><mask id="mi-${t}" maskUnits="userSpaceOnUse" x="-4000" y="0" width="${S.w + 8000}" height="${S.h}">${rect(hole).replace('/>', ' fill="#fff"/>')}${[[c.bw - 2, c.y0, c.bw + 3, (c.r0 ?? c.y0) - 1], [c.bw - 2, (c.r0 ?? c.y0) + 3, c.bw + 3, (c.r1 ?? c.y1) - 2], [c.bw - 2, (c.r1 ?? c.y1) + 2, c.bw + 3, c.y1 + 1]].filter(r => r[3] > r[1]).map(r => rect(r).replace('/>', ' fill="#000"/>')).join('')}</mask><clipPath id="cw-${t}">${rect(wall)}</clipPath>`;
+      const c = S.rod.cs, hole = c.left ? [0, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w, c.y1 - 1], view = c.left ? [-4000, c.y0 + 2, c.cap - 1, c.y1 - 1] : [c.cap + 2, c.y0 + 2, S.w + 4000, c.y1 - 1], wl = (c.wl ?? c.bw) - 2, wr = (c.wr ?? c.bw) + 3, wall = [wl, c.y0 + 2, wr, c.y1 - 1];
+      d += `<mask id="mc-${t}" maskUnits="userSpaceOnUse" x="0" y="0" width="${S.w}" height="${S.h}"><rect width="${S.w}" height="${S.h}" fill="#fff"/>${rect(hole).replace('/>', ' fill="#000"/>')}</mask><clipPath id="cm-${t}">${rect(view)}</clipPath><mask id="mi-${t}" maskUnits="userSpaceOnUse" x="-4000" y="0" width="${S.w + 8000}" height="${S.h}">${rect(hole).replace('/>', ' fill="#fff"/>')}${[[wl, c.y0, wr, (c.r0 ?? c.y0) - 1], [wl, (c.r0 ?? c.y0) + 3, wr, (c.r1 ?? c.y1) - 2], [wl, (c.r1 ?? c.y1) + 2, wr, c.y1 + 1]].filter(r => r[3] > r[1]).map(r => rect(r).replace('/>', ' fill="#000"/>')).join('')}</mask><clipPath id="cw-${t}">${rect(wall)}</clipPath>`;
     }
     const mv = a.band ? [a.band] : (a.move || []);
     if (!mv.length) continue;
@@ -188,6 +188,27 @@ function symImg(c) {
   const rd = isCyl(t) && rodOf(t, 'symbol');
   if (rd && rd.cs) {                          // ลูกสูบและก้านเลื่อนพร้อมกัน ผนังกระบอกอยู่กับที่
     const cc = rd.cs, s = cc.s0 + (cc.s1 - cc.s0) * c.pos;
+    if (cc.spring) {                           // ลูกสูบเลื่อน สปริงหด ก้านยื่น ผนังอยู่กับที่
+      const Y0 = cc.y0 + 2, Y1 = cc.y1 - 1, Hh = Y1 - Y0, L = cc.left;
+      const box = (x0, x1) => `<rect x="${Math.min(x0, x1)}" y="${Y0}" width="${Math.abs(x1 - x0)}" height="${Hh}"/>`;
+      const sl = (sx, sw, X, w, y0 = Y0, hh = Hh) => w > 0.5 ? `<svg x="${X}" y="${y0}" width="${w}" height="${hh}" viewBox="${sx} ${y0} ${sw} ${hh}" preserveAspectRatio="none"><use href="#sy-${t}"/></svg>` : '';
+      let g = `<use href="#sy-${t}" mask="url(#mc-${t})"/>`;
+      if (!L) {
+        const pe = cc.p1 + 1, w0 = (cc.wl ?? cc.bw) - 2;
+        g += `<g clip-path="url(#cm-${t})"><g transform="translate(${s},0)"><svg overflow="visible"><defs><clipPath id="cp-${c.id}">${box(cc.cap + 2, pe)}</clipPath></defs><g clip-path="url(#cp-${c.id})"><use href="#sy-${t}"/></g></svg></g></g>`;
+        g += sl(pe, w0 - pe, pe + s, w0 - pe - s);
+        g += `<g transform="translate(${s},0)"><svg overflow="visible"><defs><clipPath id="co-${c.id}">${box(w0, S.w + 4000)}</clipPath></defs><g clip-path="url(#co-${c.id})"><use href="#sy-${t}" mask="url(#mi-${t})"/></g></svg></g>`;
+        if (s > 0) g += sl((cc.wr ?? cc.bw) + 4, 5, w0, s + 1, cc.r0 - 1, cc.r1 - cc.r0 + 3);
+      } else {
+        const pe = cc.p0 - 1, w0 = (cc.wr ?? cc.bw) + 3;
+        g += `<g clip-path="url(#cm-${t})"><g transform="translate(${s},0)"><svg overflow="visible"><defs><clipPath id="cp-${c.id}">${box(pe, cc.cap - 1)}</clipPath></defs><g clip-path="url(#cp-${c.id})"><use href="#sy-${t}"/></g></svg></g></g>`;
+        g += sl(w0, pe - w0, w0, pe + s - w0);
+        g += `<g transform="translate(${s},0)"><svg overflow="visible"><defs><clipPath id="co-${c.id}">${box(-4000, w0)}</clipPath></defs><g clip-path="url(#co-${c.id})"><use href="#sy-${t}" mask="url(#mi-${t})"/></g></svg></g>`;
+        if (s < 0) g += sl((cc.wl ?? cc.bw) - 9, 5, w0 + s - 1, -s + 1, cc.r0 - 1, cc.r1 - cc.r0 + 3);
+      }
+      g += `<g clip-path="url(#cw-${t})"><use href="#sy-${t}"/></g>`;
+      return `<g transform="translate(${symOff(t)},0)">${g}</g>`;
+    }
     return `<g transform="translate(${symOff(t)},0)"><use href="#sy-${t}" mask="url(#mc-${t})"/><g clip-path="url(#cm-${t})"><g transform="translate(${s},0)"><use href="#sy-${t}" mask="url(#mi-${t})"/></g></g><g clip-path="url(#cw-${t})"><use href="#sy-${t}"/></g></g>`;
   }
   if (rd) {                                   // ยืดก้านสูบจากจุด 2 จุดที่ตั้งไว้
@@ -589,10 +610,23 @@ async function analyzeCyl(src, W, H, rod) {
       if (left) { s0 = Math.max(0, (cap - 3) - p1); s1 = (bw + 3) - p0; } else { s0 = Math.min(0, (cap + 3) - p0); s1 = (bw - 3) - p1; }
     } else { s0 = 0; s1 = dir * -1 * Math.round(inner * .6); }
     if (Math.abs(s1 - s0) < 6) return null;
+    // ความหนาของผนังด้านก้าน: คอลัมน์ใกล้ bw ที่มีเส้นเกือบเต็มช่วงจากผนังบนถึงแนวก้าน
+    const wallCol = x => { let c = 0; for (let y = y0; y <= y0 + Math.max(4, (y1 - y0) * .3); y++) if (ink(x, y)) c++; return c >= Math.max(3, (y1 - y0) * .3 * .8); };
+    let wl = null, wr = null; for (let x = bw - 8; x <= bw + 8; x++) if (wallCol(x) && Math.abs(x - bw) <= 8) { if (wl == null) wl = x; wr = x; }
+    if (wl == null) wl = wr = bw;
     let r0 = -1, r1 = -1; const ox = bw - dir * 6;            // แนวก้านตรงที่ออกจากกระบอก
     for (let y = y0 + 1; y < y1; y++) if (ink(ox, y)) { if (r0 < 0) r0 = y; r1 = y; }
     if (r0 < 0) { r0 = r1 = Math.round(rod.y ?? (y0 + y1) / 2); }
-    return { y0, y1, cap, bw, s0, s1, left, r0, r1 };
+    // สปริงในกระบอก (กระบอกสูบทางเดียว): มีเส้นอยู่เหนือแนวก้าน ระหว่างลูกสูบกับผนังด้านก้าน
+    let spring = false, p0 = null, p1 = null;
+    if (pis.length) {
+      p0 = Math.min(...pis); p1 = Math.max(...pis);
+      const a0 = left ? bw + 3 : p1 + 2, a1 = left ? p0 - 2 : bw - 3; let n = 0;
+      for (let x = a0; x <= a1; x++) { let hit = false; for (let y = y0 + 3; y < r0 - 2; y++) if (ink(x, y)) { hit = true; break; } if (hit) n++; }
+      spring = a1 - a0 > 8 && n > (a1 - a0) * .2;
+      if (spring) { const room = left ? p0 - 1 - (bw + 3) : (bw - 2) - (p1 + 1); s1 = left ? Math.max(s1, -room * .72) : Math.min(s1, room * .72); }
+    }
+    return { y0, y1, cap, bw, s0, s1, left, r0, r1, spring, p0, p1, wl, wr };
   } catch (e) { return null; }
 }
 /* ---------- start ---------- */
